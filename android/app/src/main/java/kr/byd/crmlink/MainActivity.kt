@@ -163,6 +163,7 @@ private fun Screen() {
                 }
             }
         }
+        if (prefs.paired) BulkSection(granted[Manifest.permission.SEND_SMS] == true) { message = it }
         SendSection(granted[Manifest.permission.SEND_SMS] == true) { message = it; tick++ }
         message?.let { Text(it, color = Navy, fontWeight = FontWeight.SemiBold) }
         Spacer(Modifier.height(24.dp))

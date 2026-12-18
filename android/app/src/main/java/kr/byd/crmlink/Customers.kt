@@ -114,6 +114,13 @@ object Customers {
         return byNumber?.values?.filter { it.kind == "customer" && it.name.length >= 2 }.orEmpty()
     }
 
+    /** Own customers (not family or contract parties) for bulk texts. */
+    fun all(ctx: Context): List<Customer> {
+        if (byNumber == null) load(ctx)
+        return byNumber?.values?.filter { it.kind == "customer" && it.phone.length >= 10 && it.phone !in excluded }
+            ?.sortedBy { it.name }.orEmpty()
+    }
+
     fun count(ctx: Context): Int {
         if (byNumber == null) load(ctx)
         return byNumber?.size ?: 0
