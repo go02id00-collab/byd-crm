@@ -9,7 +9,7 @@ from .database import connect, settings
 
 KINDS={'customer','case','consultation','contract','activity','schedule','aftercare'}
 STATES=['상담중','가망고객','잠재고객']
-FIELDS={'hot_customer','customer_grade','registration_date','name','phone','email','birth_date','gender','region','address','source','sns','memo'}
+FIELDS={'hot_customer','customer_grade','registration_date','name','phone','email','birth_date','gender','region','address','source','sns','memo','insurance'}
 VEHICLE={'model','trim','color','price','vin','plate','expected_delivery'}
 CONTRACT_CHECK_DEFAULTS=[('document','계약서 작성'),('deposit','계약금 확인'),('allocation','차량 배정'),('finance','금융 승인'),('balance','잔금 확인'),('insurance','보험 가입'),('registration','차량 등록'),('delivery','출고 완료')]
 def contract_checks(r):

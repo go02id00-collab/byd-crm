@@ -404,3 +404,6 @@ dialog:has(.intake-sheet){width:min(1050px,96vw);max-width:96vw}
 
 .comm-panel{margin-top:22px}.comm-list{list-style:none;margin:0;padding:0;max-height:520px;overflow-y:auto}.comm-list li{padding:11px 0;border-bottom:1px solid #edf1f6;font-size:14px}.comm-list li:last-child{border:0}.comm-when{color:#748397;font-size:13px;margin-right:6px}.comm-missed b,.comm-rejected b{color:#bd3535}.comm-body{margin:6px 0 0;padding:9px 12px;background:#f3f6fb;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}.comm-out .comm-body{background:#e9f0ff}
 .pair-code{font-size:1.6em;letter-spacing:.15em}
+
+.insurance-customer-badge{display:inline-flex;padding:6px 12px;border-radius:7px;background:#059669;color:white;font-size:16px;font-weight:600;white-space:nowrap}@media(max-width:600px){.insurance-customer-badge{font-size:13px;padding:5px 9px}}
+.badge.보험가입{background:#d1fae5;color:#047857}
