@@ -22,7 +22,7 @@ object TextSender {
     private val seq = AtomicInteger(1)
 
     /** Bytes as Korean carriers count them: 90 bytes per SMS, longer becomes LMS. */
-    fun bytes(text: String): Int = text.sumOf { if (it.code < 128) 1 else 2 }.toInt()
+    fun bytes(text: String): Int { var n = 0; for (c in text) n += if (c.code < 128) 1 else 2; return n }
 
     suspend fun send(ctx: Context, number: String, text: String): String? {
         val sms = ctx.getSystemService(SmsManager::class.java) ?: return "이 폰에서 문자를 보낼 수 없습니다."
