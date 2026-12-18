@@ -420,6 +420,22 @@ def unknown_list():
         return out
 
 
+def prune_likely_before(day):
+    """Delete 'likely consultation' records dated before a day (YYYY-MM-DD, Korean time)."""
+    from zoneinfo import ZoneInfo
+    from . import recordings
+    start = datetime.fromisoformat(str(day)[:10]).replace(tzinfo=ZoneInfo('Asia/Seoul'))
+    cutoff = start.astimezone(timezone.utc).isoformat()
+    with connect() as db:
+        likely = list(_likely_numbers(db))
+        removed = 0
+        for number in likely:
+            removed += db.execute('DELETE FROM unknown_contacts WHERE phone=? AND at<?', (number, cutoff)).rowcount
+    recordings.ensure_schema()
+    summaries = recordings.prune_before(cutoff)
+    return {'removed': removed, 'numbers': len(likely), 'summaries': summaries}
+
+
 def dismiss_unknown(number, exclude=False):
     number = phone(number)
     with connect() as db:

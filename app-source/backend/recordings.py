@@ -22,7 +22,8 @@ WHISPER_MODEL = {
 MIN_SECONDS = 20          # shorter calls rarely carry anything worth summarizing
 MAX_UPLOAD = 80 * 1024 * 1024
 DEFAULT_DAYS = 30
-DAILY_LIMIT = 80          # cost guard: summaries per day
+DAILY_LIMIT = 80
+LIKELY_DAYS = 31          # likely-consultation numbers: summarize the last month only          # cost guard: summaries per day
 AUDIO_TYPES = {'m4a', 'mp3', 'amr', 'aac', '3gp', 'wav', 'ogg', 'opus'}
 
 # Kept outside the Data folder so neither backups nor copies of the DB carry them.
@@ -128,7 +129,10 @@ def wanted(device_id, limit=30):
     """Calls the CRM wants recordings for, newest first."""
     if not active():
         return {'enabled': False, 'items': []}
-    since = (datetime.now(timezone.utc) - timedelta(days=_cfg()['days'])).isoformat()
+    days = _cfg()['days']
+    since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    # Numbers that are not customers yet: only the last month is worth summarizing.
+    since_likely = (datetime.now(timezone.utc) - timedelta(days=min(days, LIKELY_DAYS))).isoformat()
     likely = _likely()
     with connect() as db:
         done = {r[0] for r in db.execute('SELECT source_id FROM call_summaries WHERE device_id=?', (device_id,))}
@@ -140,7 +144,7 @@ def wanted(device_id, limit=30):
             rows += [dict(r) for r in db.execute(
                 "SELECT source_id, phone, at, duration, direction FROM unknown_contacts WHERE device_id=? AND channel='call' "
                 "AND direction IN ('in','out') AND COALESCE(duration,0)>=? AND at>=? ORDER BY at DESC",
-                (device_id, MIN_SECONDS, since)) if r['phone'] in likely]
+                (device_id, MIN_SECONDS, since_likely)) if r['phone'] in likely]
     rows = [r for r in rows if r['source_id'] not in done]
     rows.sort(key=lambda r: r['at'], reverse=True)
     return {'enabled': True, 'items': [{'source_id': r['source_id'], 'number': r['phone'], 'at': r['at'],
@@ -544,3 +548,42 @@ def for_phones(numbers):
             if r:
                 out[n] = dict(r)
         return out
+
+
+SHOWN = ('queued', 'transcribing', 'transcribed', 'summarizing', 'done', 'failed', 'no_speech')
+
+
+def _row(r):
+    return {k: r[k] for k in ('at', 'direction', 'duration', 'status', 'summary', 'next_action', 'interest', 'consult', 'error')}
+
+
+def list_view():
+    """The call-summary menu: likely-consultation numbers with their summaries, and recent customer summaries."""
+    from .mobile import unknown_list
+    likely = [u for u in unknown_list() if u['likely']]
+    marks = ','.join('?' * len(SHOWN))
+    with connect() as db:
+        for u in likely:
+            u['summaries'] = [_row(r) for r in db.execute(
+                f'SELECT * FROM call_summaries WHERE phone=? AND customer_id IS NULL AND status IN ({marks}) ORDER BY at DESC',
+                (u['phone'], *SHOWN))]
+        names = {}
+        for r in db.execute("SELECT id, data FROM records WHERE kind='customer' AND deleted_at IS NULL"):
+            names[r[0]] = json.loads(r[1]).get('name') or ''
+        customers = []
+        for r in db.execute(
+                f'SELECT * FROM call_summaries WHERE customer_id IS NOT NULL AND status IN ({marks}) ORDER BY at DESC LIMIT 300', SHOWN):
+            if r['customer_id'] in names:
+                customers.append({**_row(r), 'customer_id': r['customer_id'], 'name': names[r['customer_id']], 'phone': r['phone']})
+    return {'likely': likely, 'customers': customers, 'status': status()}
+
+
+def prune_before(cutoff):
+    """Drop summaries (and any waiting audio) of non-customer calls before the cutoff."""
+    with connect() as db:
+        rows = db.execute('SELECT id, file FROM call_summaries WHERE customer_id IS NULL AND at<?', (cutoff,)).fetchall()
+        for r in rows:
+            if r['file']:
+                (INBOX / r['file']).unlink(missing_ok=True)
+        db.execute('DELETE FROM call_summaries WHERE customer_id IS NULL AND at<?', (cutoff,))
+    return len(rows)

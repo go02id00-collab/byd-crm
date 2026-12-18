@@ -55,6 +55,7 @@ class Handler(BaseHTTPRequestHandler):
     cid=(q.get('customer_id') or [''])[0]
     return self.send(200,{'items':mobile.communications_for(cid)})
    if path=='/api/summary/status':return self.send(200,recordings.status())
+   if path=='/api/summary/list':return self.send(200,recordings.list_view())
    if path=='/api/google/status':return self.send(200,google.status())
    if path=='/api/google/start':return self.send(200,{'url':google.start()})
    if path=='/api/google/callback':
@@ -139,6 +140,10 @@ class Handler(BaseHTTPRequestHandler):
     mobile.start(LOCK)
     return self.send(200,{**mobile.start_pairing(),'port':mobile.PORT,'addresses':mobile.lan_addresses(),'fingerprint':mobile.certificate_fingerprint()})
    if path=='/api/mobile/revoke':mobile.revoke(str(body.get('device_id',''))[:40]);return self.send(200,{'ok':True})
+   if path=='/api/mobile/unknown/prune':
+    day=str(body.get('before',''))
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}',day):raise ValueError('날짜를 확인하세요.')
+    return self.send(200,mobile.prune_likely_before(day))
    if path=='/api/mobile/unknown/dismiss':mobile.dismiss_unknown(body.get('phone'),body.get('exclude') is True);return self.send(200,{'ok':True})
    if path=='/api/mobile/suggestion/link':
     def apply_op(op):

@@ -415,3 +415,7 @@ dialog:has(.intake-sheet){width:min(1050px,96vw);max-width:96vw}
 .comm-summary .comm-next{font-weight:600}
 .summary-key{display:flex;gap:.5rem;align-items:flex-end;flex-wrap:wrap}
 .summary-key label{flex:1;min-width:16rem}
+
+.likely-card .card-head{display:flex;justify-content:space-between;gap:1rem;align-items:flex-start;flex-wrap:wrap}
+.likely-card h3{margin:0}
+.prune-row{align-items:flex-end;gap:.75rem}

@@ -7,7 +7,7 @@ let offlineReady=false;
 const offlineStatus=()=>!window.isSecureContext?'오프라인 사용에는 HTTPS 주소가 필요합니다.':offlineReady?'오프라인 화면 준비 완료 · 이 기기에 저장한 자료를 사용할 수 있습니다.':'오프라인 화면 준비 전 · 서버에 연결한 상태로 잠시 기다린 후 확인하세요.';
 async function prepareOffline(){
  if(!('serviceWorker' in navigator)||!window.isSecureContext)return;
- try{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;const check=async()=>{const c=await caches.open('byd-shell-desktop-17');offlineReady=(await Promise.all(['/','/index.html','/styles.css','/app.js','/sync.js','/dashboard-utils.mjs','/statistics.mjs','/crm-vehicle-colors.mjs','/customer-overview.mjs','/manifest.webmanifest','/vehicles/dolphin.png','/vehicles/atto3.png','/vehicles/seal.png','/vehicles/sealion7.png','/vehicles/sealion6.png','/vehicle-default.svg','/icon.svg','/icon-192.png','/icon-512.png'].map(p=>c.match(p)))).every(Boolean)&&!!navigator.serviceWorker.controller;render();};navigator.serviceWorker.addEventListener('controllerchange',check);await check();}catch{toast('오프라인 화면 저장을 완료하지 못했습니다. 연결 상태와 저장공간을 확인하세요.');}
+ try{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;const check=async()=>{const c=await caches.open('byd-shell-desktop-18');offlineReady=(await Promise.all(['/','/index.html','/styles.css','/app.js','/sync.js','/dashboard-utils.mjs','/statistics.mjs','/crm-vehicle-colors.mjs','/customer-overview.mjs','/manifest.webmanifest','/vehicles/dolphin.png','/vehicles/atto3.png','/vehicles/seal.png','/vehicles/sealion7.png','/vehicles/sealion6.png','/vehicle-default.svg','/icon.svg','/icon-192.png','/icon-512.png'].map(p=>c.match(p)))).every(Boolean)&&!!navigator.serviceWorker.controller;render();};navigator.serviceWorker.addEventListener('controllerchange',check);await check();}catch{toast('오프라인 화면 저장을 완료하지 못했습니다. 연결 상태와 저장공간을 확인하세요.');}
 }
 const $=s=>document.querySelector(s), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const all=kind=>S.records.filter(r=>r.kind===kind&&(kind!=='consultation'||!r.deleted_at)), rec=id=>S.records.find(r=>r.id===id), customer=id=>rec(id), activeCustomer=id=>customer(id)&&!customer(id).deleted_at;
@@ -56,7 +56,7 @@ let consultationSort='고객상태순';
 let composingSearch=false;
 let search='',statusFilter='전체',modelFilter='',sourceFilter='',settingTab='기본 설정',dirtyPage=false,googleState=null;
 let mobileShowAll=false,mobileState=null,mobileCode=null,mobileError='';const commCache={};
-const navs=[['dashboard','대시보드','M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z'],['customers','고객관리','M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M17 4a4 4 0 0 1 0 8 M22 21v-2a4 4 0 0 0-3-4'],['consultations','상담관리','M21 11a8 8 0 0 1-8 8H5l-4 3 2-6a8 8 0 0 1 0-10 9 9 0 0 1 18 5 M7 9h9 M7 13h6'],['contracts','계약관리','M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7 M9 16h7'],['deliveries','출고관리','M3 12l2-7h14l2 7v7H3z M3 12h18 M6 16h2 M16 16h2 M5 19v2 M19 19v2'],['statistics','통계','M4 20h16 M6 17V11 M12 17V4 M18 17V8'],['settings','설정','M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1z']];
+const navs=[['dashboard','대시보드','M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z'],['customers','고객관리','M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M17 4a4 4 0 0 1 0 8 M22 21v-2a4 4 0 0 0-3-4'],['consultations','상담관리','M21 11a8 8 0 0 1-8 8H5l-4 3 2-6a8 8 0 0 1 0-10 9 9 0 0 1 18 5 M7 9h9 M7 13h6'],['contracts','계약관리','M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7 M9 16h7'],['deliveries','출고관리','M3 12l2-7h14l2 7v7H3z M3 12h18 M6 16h2 M16 16h2 M5 19v2 M19 19v2'],['calls','통화 요약','M5 4h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z'],['statistics','통계','M4 20h16 M6 17V11 M12 17V4 M18 17V8'],['settings','설정','M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1z']];
 function route(){const [page='dashboard',id]=location.hash.slice(1).split('?')[0].split('/');if(page==='management')return {page:'customers'};return {page:navs.some(n=>n[0]===page)?page:'dashboard',id}}
 let googleFetchError=false;
 function googleIndicator(){if(S.generationBlocked)return {state:'error',label:'복원 데이터 확인 필요'};if(S.conflict)return {state:'error',label:'입력 확인 필요'};let state=googleState?.sync_status||'syncing';if(googleState?.needs_reconnect||googleState?.connected===false)state='disconnected';else if(googleFetchError||!S.online)state='error';else if(state==='complete'&&(S.queue.length||S.attachments.length))state='pending';const labels={complete:'Google 동기화 완료',pending:'Google 동기화 대기중',syncing:'Google 동기화 중',disconnected:'Google 연동 해제 · 재연결 필요',error:'Google 동기화 오류'};return {state,label:labels[state]};}
@@ -98,7 +98,7 @@ function render(force=false){
  if(composingSearch)return;
  if((dirtyPage||document.activeElement?.closest('#contract-form'))&&!force){const x=$('#sync-label');if(x)paintGoogleIndicator();return}
  const {page,id}=route(),title=page==='consultations'?'상담':navs.find(n=>n[0]===page)[1];
- const content=page==='dashboard'?dashboard():page==='customers'?(id?customerDetail(id):customerList()):page==='consultations'?(id&&rec(id)?.customer_id?customerDetail(rec(id).customer_id):consultationList()):page==='contracts'?(id?contractDetail(id):contractList()):page==='deliveries'?(id?deliveryDetail(id):deliveryList()):page==='statistics'?statisticsView():settingsPage();
+ const content=page==='dashboard'?dashboard():page==='customers'?(id?customerDetail(id):customerList()):page==='consultations'?(id&&rec(id)?.customer_id?customerDetail(rec(id).customer_id):consultationList()):page==='contracts'?(id?contractDetail(id):contractList()):page==='deliveries'?(id?deliveryDetail(id):deliveryList()):page==='statistics'?statisticsView():page==='calls'?callsView():settingsPage();
  $('#app').innerHTML=`<div class="layout ${sidebarCollapsed?'sidebar-collapsed':''}"><aside id="main-sidebar" class="sidebar ${mobileMenuOpen?'open':''}"><a href="#dashboard" class="brand" aria-label="BYD CRM 대시보드"><span class="brand-full">BYD CRM<small>MY SALES WORKSPACE</small></span><span class="brand-compact" aria-hidden="true">BYD</span></a><button type="button" class="sidebar-mobile-close" data-action="menu" aria-label="메인메뉴 닫기">×</button><nav class="nav" aria-label="주요 메뉴">${navs.filter(n=>n[0]!=='consultations').map(([key,label,path])=>`<a href="#${key}" title="${label}" aria-label="${label}" class="${key===page?'active':''}" ${key===page?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><span class="sidebar-label">${label}</span></a>`).join('')}</nav><div class="side-foot">나의 고객, 하나의 기록<br>MacBook에 저장됩니다.</div></aside><div class="content"><header class="topbar"><button type="button" class="main-menu-toggle" data-action="menu" aria-controls="main-sidebar" aria-expanded="true" aria-label="메인메뉴 접기">☰</button><b>${title}</b><div class="sync" data-google-state="${googleIndicator().state}"><span class="dot"></span><button type="button" class="google-status-label" data-action="google-status" id="sync-label" aria-live="polite">${syncLabel()}</button>${btn('↻','sync','','muted-button')}</div>${fullscreenIcon()}</header><main class="main">${S.conflict?`<div class="notice">${esc(S.conflict.error)} ${btn('내용 확인','conflict','','text-button')}</div>`:''}${!S.online&&(S.queue.length||S.attachments.length)?`<div class="notice">이 기기에 ${S.queue.length+S.attachments.length}건을 보관 중입니다. 서버에 다시 연결되면 자동으로 전송합니다.</div>`:''}${S.syncError?`<div class="notice" role="status">${esc(S.syncError)}</div>`:''}${content}</main></div></div>`;
  sizeScheduleScroll();paintMainMenu();paintComms();
 }
@@ -835,6 +835,9 @@ async function action(name,id){
  }
  if(name==='setting-tab'){settingTab=id;dirtyPage=false;render(true);if(id==='Google 연동')await loadGoogle();if(id==='휴대폰 연결')await loadMobile();return}
  if(name.startsWith('mobile-'))return mobileAction(name,id);
+ if(name==='calls-tab'){callsTab=id;return render(true)}
+ if(name==='calls-refresh')return loadCalls();
+ if(name==='calls-prune'){const d=$('#prune-day')?.value||'';if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return toast('날짜를 고르세요.');pruneDay=d;return confirm('상담 가능 번호 기록 삭제',`${d} 이전의 '상담 가능성 높음' 번호 통화·문자 기록과 요약을 지웁니다. 되돌릴 수 없습니다.`,async()=>{const r=await S.api('/api/mobile/unknown/prune',{before:d});toast(`기록 ${r.removed}건, 요약 ${r.summaries}건을 지웠습니다.`);await loadCalls()},'삭제')}
  if(name==='parties-edit')return partiesForm(id);
  if(name==='related-add'||name==='related-remove')return relatedAction(name,id);
  if(name==='convert'){if(dirtyPage)throw new Error('입력 중인 상담·구매정보를 먼저 저장한 뒤 계약 처리해 주세요.');const p=rec(id);return confirm('계약 처리',`${esc(customer(p.customer_id).name)} 고객의 ${esc(p.model||'구매 건')}을 계약관리로 이동합니다. 상담 기록은 유지됩니다.`,async()=>{const contractId=S.id();await S.submit('contract.create',{id:contractId,case_id:id},p.version);go('contracts/'+contractId)},'계약 처리')}
@@ -995,6 +998,7 @@ const duration=s=>s==null?'':s<60?`${s}초`:`${Math.floor(s/60)}분 ${s%60}초`;
 const koreaTime=v=>{try{return new Date(v).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}catch{return String(v||'')}};
 let summaryState=null,summaryTimer=null;
 async function loadMobile(){
+ if(route().page==='calls')loadCalls();
  try{const r=await fetch('/api/mobile/status');if(!r.ok)throw new Error();mobileState=await r.json();mobileError='';}
  catch{mobileError='휴대폰 연결 상태를 불러오지 못했습니다.';}
  try{const r=await fetch('/api/summary/status');if(r.ok)summaryState=await r.json();}catch{}
@@ -1048,6 +1052,39 @@ async function mobileAction(name,id){
  if(name==='mobile-hint-dismiss'){await api('/api/mobile/suggestion/dismiss',{phone:id});toast('추천에서 뺐습니다.');return loadMobile()}
  if(name==='mobile-hint-link'){const [i,j]=id.split(':').map(Number),s=mobileState.suggestions[i],c=s.candidates[j];const r=await api('/api/mobile/suggestion/link',{phone:s.phone,customer_id:c.customer_id,name:c.person||`${c.customer_name} 고객 ${c.relation}`.trim(),relation:c.relation});await S.sync?.();toast(`${c.customer_name} 고객에게 연결했습니다.${r.moved?` 기록 ${r.moved}건을 옮겼습니다.`:''}`);return loadMobile()}
  if(name==='mobile-unknown-register'){customerForm();const f=$('#modal-form');if(f?.elements.phone)f.elements.phone.value=formatPhone(id);return}
+}
+var callsState=null,callsAt=0,callsLoading=false,callsTab='상담 가능 번호',pruneDay='2026-10-01';
+async function loadCalls(){
+ callsLoading=true;
+ try{const r=await fetch('/api/summary/list');if(r.ok){callsState=await r.json();callsAt=Date.now()}}catch{}
+ callsLoading=false;
+ if(route().page==='calls')render(true);
+}
+function dirLabel(d){return d==='in'?'받은 전화':d==='out'?'건 전화':''}
+function callTime(v){try{return new Date(v).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}catch{return String(v||'')}}
+function callDur(s){return s==null?'':s<60?`${s}초`:`${Math.floor(s/60)}분 ${s%60}초`}
+function summaryItem(s,extra=''){
+ const head=`<small><b>${esc(callTime(s.at))} ${dirLabel(s.direction)}${s.duration?' · '+callDur(s.duration):''}</b>${extra}${s.interest?` · 관심 ${esc(s.interest)}`:''}</small>`;
+ if(s.status==='done')return `<div class="comm-summary">${head}${String(s.summary||'').split('\n').map(l=>`<p>${esc(l)}</p>`).join('')}${s.next_action?`<p class="comm-next">→ ${esc(s.next_action)}</p>`:''}</div>`;
+ const label=s.status==='failed'?`요약 실패${s.error?' ('+esc(s.error)+')':''}`:s.status==='no_speech'?'음성이 거의 없는 통화':'요약 만드는 중…';
+ return `<div class="comm-summary muted">${head}<p>${label}</p></div>`;
+}
+function callsView(){
+ if(!callsLoading&&(!callsState||Date.now()-callsAt>30000))setTimeout(loadCalls,0);
+ const tabs=['상담 가능 번호','고객 통화 요약'].map(t=>btn(t,'calls-tab',t,callsTab===t?'active':'')).join('');
+ if(!callsState)return heading('통화 요약','폰에서 받은 통화 녹음을 요약합니다.')+`<div class="settings-nav">${tabs}</div><section class="card"><p class="muted">불러오는 중…</p></section>`;
+ const st=callsState.status||{},c=st.counts||{},waiting=(c.queued||0)+(c.transcribing||0)+(c.transcribed||0)+(c.summarizing||0);
+ const info=`<p class="small muted">요약 완료 ${c.done||0}건${waiting?` · 처리 중 ${waiting}건`:''}${st.has_key?'':' · Claude API 키가 없어 요약이 멈춰 있습니다(설정 → 휴대폰 연결)'}${st.error?' · '+esc(st.error):''}</p>`;
+ let body;
+ if(callsTab==='상담 가능 번호'){
+  const rows=(callsState.likely||[]).map(u=>`<section class="card likely-card"><div class="card-head"><div><h3>${formatPhone(u.phone)} <span class="badge 상담가능">상담 가능성 높음</span></h3><p class="small muted">${esc(u.likely.join(' · '))} · 마지막 연락 ${esc(callTime(u.last))} · ${u.n}건</p></div><div class="actions">${btn('고객 등록','mobile-unknown-register',u.phone,'primary')}${btn('무시','mobile-unknown-dismiss',u.phone,'text-button')}${btn('계속 제외','mobile-unknown-exclude',u.phone,'text-button')}</div></div>${u.summaries.length?u.summaries.map(s=>summaryItem(s)).join(''):'<p class="small muted">요약한 통화가 없습니다(최근 1개월, 20초 넘는 통화만 요약합니다).</p>'}</section>`).join('');
+  body=`<section class="card"><p>폰 연락처에 없는 번호 중 1분 넘게 통화했거나, 두 번 이상 통화했거나, 문자를 주고받은 번호입니다. 최근 1개월 통화만 요약합니다. 고객이면 '고객 등록'을 누르세요. 기록과 요약이 그 고객에게 옮겨집니다.</p>
+<div class="actions prune-row"><label>정리 기준일<input type="date" id="prune-day" value="${esc(pruneDay)}"></label>${btn('이 날짜 이전 기록 삭제','calls-prune','','danger text-button')}</div></section>${rows||'<section class="card"><p class="muted">상담 가능성 높은 번호가 없습니다.</p></section>'}`;
+ }else{
+  const rows=(callsState.customers||[]).map(s=>summaryItem(s,` · <a href="#customers/${esc(s.customer_id)}">${esc(s.name)} 고객</a>`)).join('');
+  body=`<section class="card">${rows||'<p class="muted">아직 요약한 고객 통화가 없습니다.</p>'}</section>`;
+ }
+ return heading('통화 요약','통화 녹음은 맥 안에서 글자로 바꾼 뒤 지우고, 이름·번호를 가린 내용만 요약합니다.',btn('새로고침','calls-refresh','','text-button'))+`<div class="settings-nav">${tabs}</div>${info}${body}`;
 }
 function commSummary(x){
  if(x.summary_status==='done'&&x.summary)return `<div class="comm-summary"><small><b>통화 요약</b></small>${String(x.summary).split('\n').map(l=>`<p>${esc(l)}</p>`).join('')}${x.next_action?`<p class="comm-next">→ ${esc(x.next_action)}</p>`:''}</div>`;

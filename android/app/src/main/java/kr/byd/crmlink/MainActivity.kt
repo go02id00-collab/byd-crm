@@ -78,6 +78,7 @@ class MainActivity : ComponentActivity() {
 private val basicPermissions = buildList {
     add(Manifest.permission.READ_CALL_LOG)
     add(Manifest.permission.READ_SMS)
+    add(Manifest.permission.SEND_SMS)
     add(Manifest.permission.READ_PHONE_STATE)
     add(Manifest.permission.READ_CONTACTS)
     add(if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE)
@@ -113,7 +114,8 @@ private fun Screen() {
 
         Section("1. 권한") {
             Item("통화기록", granted[Manifest.permission.READ_CALL_LOG] == true)
-            Item("문자", granted[Manifest.permission.READ_SMS] == true)
+            Item("문자 읽기", granted[Manifest.permission.READ_SMS] == true)
+            Item("문자 보내기", granted[Manifest.permission.SEND_SMS] == true)
             Item("전화 상태", granted[Manifest.permission.READ_PHONE_STATE] == true)
             Item("연락처 (고객 가족·지인 찾기)", granted[Manifest.permission.READ_CONTACTS] == true)
             Item("오디오 (통화 녹음 찾기)", granted[if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE] == true)
@@ -161,6 +163,7 @@ private fun Screen() {
                 }
             }
         }
+        SendSection(granted[Manifest.permission.SEND_SMS] == true) { message = it; tick++ }
         message?.let { Text(it, color = Navy, fontWeight = FontWeight.SemiBold) }
         Spacer(Modifier.height(24.dp))
     }
@@ -279,5 +282,48 @@ private fun Line(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, color = Color.DarkGray)
         Text(value, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun SendSection(allowed: Boolean, onDone: (String) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var number by remember { mutableStateOf("") }
+    var text by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf(false) }
+    var sending by remember { mutableStateOf(false) }
+    val digits = normalizeNumber(number)
+    val who = remember(digits) { if (digits.length >= 9) Customers.find(ctx, digits) else null }
+    val bytes = TextSender.bytes(text)
+    Section("문자 보내기") {
+        Text("이 폰 번호로 문자가 나갑니다. 보낸 문자는 다음 동기화 때 CRM 고객 기록에 남습니다.", fontSize = 13.sp, color = Color.DarkGray)
+        OutlinedTextField(number, { number = it.filter { c -> c.isDigit() || c == '-' }.take(16) }, label = { Text("받는 번호") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
+        if (who != null) Text("${who.name} 고객", color = Navy, fontWeight = FontWeight.SemiBold)
+        OutlinedTextField(text, { text = it.take(1000) }, label = { Text("내용") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+        Text(if (bytes <= 90) "단문(SMS) ${bytes}/90바이트" else "장문(LMS) ${bytes}바이트", fontSize = 13.sp, color = Color.DarkGray)
+        if (!allowed) Text("위 '권한 허용하기'에서 문자 보내기를 허용하세요.", color = Color(0xFFB42318), fontSize = 13.sp)
+        Button(enabled = allowed && !sending && digits.length >= 9 && text.isNotBlank(), onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (sending) "보내는 중…" else "보내기")
+        }
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("이 문자를 보낼까요?") },
+            text = { Text("받는 사람: ${who?.name?.let { "$it 고객 · " } ?: ""}$number\n\n$text") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false; sending = true
+                    scope.launch {
+                        val err = TextSender.send(ctx, digits, text.trim())
+                        sending = false
+                        if (err == null) { text = ""; onDone("문자를 보냈습니다."); Sync.now(ctx) } else onDone(err)
+                    }
+                }) { Text("보내기") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("취소") } },
+        )
     }
 }
