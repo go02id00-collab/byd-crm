@@ -319,10 +319,7 @@ private fun SendSection(allowed: Boolean, onDone: (String) -> Unit) {
                 TextButton(onClick = {
                     confirm = false; sending = true
                     scope.launch {
-                        if (TextSender.needsMessagesApp(text.trim())) {
-                            TextSender.openInMessages(ctx, digits, text.trim()); sending = false; text = ""; onDone("메시지 앱에서 전송을 누르세요."); return@launch
-                        }
-                        val err = TextSender.send(ctx, digits, text.trim())
+                        val err = TextSender.sendAny(ctx, digits, text.trim())
                         sending = false
                         if (err == null) { text = ""; onDone("문자를 보냈습니다."); Sync.now(ctx) } else onDone(err)
                     }
@@ -345,20 +342,14 @@ private fun OutboxSection(allowed: Boolean, tick: Int, onDone: (String) -> Unit)
     suspend fun sendOne(o: JSONObject): Boolean {
         val id = o.optString("id")
         sending = id
-        if (TextSender.needsMessagesApp(o.optString("body"))) {
-            TextSender.openInMessages(ctx, o.optString("phone"), o.optString("body"))
-            Outbox.finish(ctx, id, true, null)
-            sending = null; version++
-            return true
-        }
-        val err = TextSender.send(ctx, o.optString("phone"), o.optString("body"))
+        val err = TextSender.sendAny(ctx, o.optString("phone"), o.optString("body"))
         Outbox.finish(ctx, id, err == null, err)
         sending = null; version++
         if (err != null) onDone("${o.optString("name")} 고객: $err")
         return err == null
     }
     Section("보낼 문자 ${items.size}건") {
-        Text("맥 CRM에서 준비한 문자입니다. 내용을 확인하고 보내기를 누르세요. 긴 문자(장문)는 메시지 앱에 내용이 채워져 열리니, 거기서 전송을 누르세요.", fontSize = 13.sp, color = Color.DarkGray)
+        Text("맥 CRM에서 준비한 문자입니다. 내용을 확인하고 보내기를 누르세요. 긴 문자는 장문(LMS) 한 통으로 보냅니다. '메시지 앱에서'를 누르면 메시지 앱에서 직접 보낼 수도 있어요.", fontSize = 13.sp, color = Color.DarkGray)
         if (!allowed) Text("위 '권한 허용하기'에서 문자 보내기를 허용하세요.", color = Color(0xFFB42318), fontSize = 13.sp)
         for (o in items) {
             Card(Modifier.fillMaxWidth()) {
@@ -368,7 +359,11 @@ private fun OutboxSection(allowed: Boolean, tick: Int, onDone: (String) -> Unit)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(enabled = allowed && sending == null, onClick = {
                             scope.launch { if (sendOne(o)) onDone("${o.optString("name")} 고객에게 보냈습니다."); Sync.now(ctx) }
-                        }) { Text(if (sending == o.optString("id")) "보내는 중…" else if (TextSender.needsMessagesApp(o.optString("body"))) "메시지 앱에서 보내기" else "보내기") }
+                        }) { Text(if (sending == o.optString("id")) "보내는 중…" else if (TextSender.needsMessagesApp(o.optString("body"))) "장문 보내기" else "보내기") }
+                        if (TextSender.needsMessagesApp(o.optString("body"))) TextButton(enabled = sending == null, onClick = {
+                            TextSender.openInMessages(ctx, o.optString("phone"), o.optString("body"))
+                            Outbox.finish(ctx, o.optString("id"), true, null); version++; Sync.now(ctx)
+                        }) { Text("메시지 앱에서") }
                         TextButton(enabled = sending == null, onClick = {
                             Outbox.finish(ctx, o.optString("id"), false, "cancelled"); version++; Sync.now(ctx)
                         }) { Text("보내지 않기") }
@@ -376,7 +371,7 @@ private fun OutboxSection(allowed: Boolean, tick: Int, onDone: (String) -> Unit)
                 }
             }
         }
-        if (items.size > 1 && items.none { TextSender.needsMessagesApp(it.optString("body")) }) OutlinedButton(enabled = allowed && sending == null, onClick = { confirmAll = true }, modifier = Modifier.fillMaxWidth()) {
+        if (items.size > 1) OutlinedButton(enabled = allowed && sending == null, onClick = { confirmAll = true }, modifier = Modifier.fillMaxWidth()) {
             Text("${items.size}건 모두 보내기")
         }
     }
@@ -391,7 +386,7 @@ private fun OutboxSection(allowed: Boolean, tick: Int, onDone: (String) -> Unit)
                     val list = items.toList()
                     scope.launch {
                         var ok = 0
-                        for ((i, o) in list.withIndex()) { if (sendOne(o)) ok++; if (i < list.size - 1) kotlinx.coroutines.delay(3000) }
+                        for ((i, o) in list.withIndex()) { if (sendOne(o)) ok++; if (i < list.size - 1) kotlinx.coroutines.delay(5000) }
                         onDone("${ok}건 보냈습니다."); Sync.now(ctx)
                     }
                 }) { Text("모두 보내기") }

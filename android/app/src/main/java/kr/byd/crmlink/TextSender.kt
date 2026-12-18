@@ -33,6 +33,49 @@ object TextSender {
         ctx.startActivity(i)
     }
 
+    /** Long text as one LMS (MMS with a single text part) through the system MMS service. */
+    suspend fun sendLms(ctx: Context, number: String, text: String): String? {
+        val sms = ctx.getSystemService(SmsManager::class.java) ?: return "이 폰에서 문자를 보낼 수 없습니다."
+        val token = seq.getAndIncrement()
+        val dir = java.io.File(ctx.cacheDir, "mms").apply { mkdirs() }
+        val file = java.io.File(dir, "send-$token.pdu")
+        file.writeBytes(Lms.sendReq(number, text))
+        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".mms", file)
+        ctx.grantUriPermission("com.android.phone", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val result = withTimeoutOrNull(120_000) {
+            suspendCancellableCoroutine<String> { cont ->
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(c: Context, i: Intent) {
+                        if (i.getIntExtra("token", -1) != token) return
+                        try { ctx.unregisterReceiver(this) } catch (e: Exception) { }
+                        val err = if (resultCode == Activity.RESULT_OK) "" else "장문을 보내지 못했습니다 (오류 $resultCode)."
+                        if (cont.isActive) cont.resume(err)
+                    }
+                }
+                ContextCompat.registerReceiver(ctx, receiver, IntentFilter(ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
+                cont.invokeOnCancellation { try { ctx.unregisterReceiver(receiver) } catch (e: Exception) { } }
+                val intent = Intent(ACTION).setPackage(ctx.packageName).putExtra("token", token)
+                val pi = PendingIntent.getBroadcast(ctx, token * 100, intent, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_ONE_SHOT)
+                try {
+                    sms.sendMultimediaMessage(ctx, uri, null, null, pi)
+                } catch (e: Exception) {
+                    try { ctx.unregisterReceiver(receiver) } catch (x: Exception) { }
+                    if (cont.isActive) cont.resume("장문을 보내지 못했습니다: ${e.javaClass.simpleName}")
+                }
+            }
+        }
+        file.delete()
+        return when (result) {
+            null -> "보낸 결과를 확인하지 못했습니다. 폰의 메시지 앱에서 확인하세요."
+            "" -> null
+            else -> result
+        }
+    }
+
+    /** Short text as SMS, long text as one LMS. */
+    suspend fun sendAny(ctx: Context, number: String, text: String): String? =
+        if (needsMessagesApp(text)) sendLms(ctx, number, text) else send(ctx, number, text)
+
     suspend fun send(ctx: Context, number: String, text: String): String? {
         val sms = ctx.getSystemService(SmsManager::class.java) ?: return "이 폰에서 문자를 보낼 수 없습니다."
         val parts = sms.divideMessage(text)
