@@ -1,7 +1,6 @@
 package kr.byd.crmlink
 
 import android.Manifest
-import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -100,11 +99,8 @@ private fun Screen() {
     }
 
     val askPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { tick++ }
-    val askRole = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { tick++ }
 
-    val roles = ctx.getSystemService(RoleManager::class.java)
     val granted = remember(tick) { basicPermissions.associateWith { ctx.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } }
-    val screening = remember(tick) { roles.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) }
 
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -118,7 +114,6 @@ private fun Screen() {
             Item("문자", granted[Manifest.permission.READ_SMS] == true)
             Item("전화 상태", granted[Manifest.permission.READ_PHONE_STATE] == true)
             if (Build.VERSION.SDK_INT >= 33) Item("알림", granted[Manifest.permission.POST_NOTIFICATIONS] == true)
-            Item("고객 전화 표시 (발신자 표시 앱)", screening)
             if (granted.values.any { !it }) {
                 Button(onClick = { askPermissions.launch(basicPermissions) }, Modifier.fillMaxWidth()) { Text("권한 허용하기") }
                 Text(
@@ -129,11 +124,7 @@ private fun Screen() {
                     ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
                 }, Modifier.fillMaxWidth()) { Text("앱 정보 열기") }
             }
-            if (!screening) {
-                OutlinedButton(onClick = {
-                    askRole.launch(roles.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
-                }, Modifier.fillMaxWidth()) { Text("고객 전화 표시 켜기") }
-            }
+            Text("고객 전화가 오면 위쪽에 고객 이름 알림이 뜹니다. T전화 등 쓰시던 전화 앱은 그대로 쓰시면 됩니다.", fontSize = 13.sp, color = Color.DarkGray)
             OutlinedButton(onClick = {
                 ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             }, Modifier.fillMaxWidth()) { Text("배터리 최적화에서 제외하기") }
