@@ -121,7 +121,8 @@ def contacts():
             if cid and n.get('date', '') > last.get(cid, ''):
                 last[cid] = n['date']
         delivered = {}
-        for t in _records(db, 'contract'):
+        contracts = _records(db, 'contract')
+        for t in contracts:
             if t.get('status') == 'delivered' and t.get('delivery_date'):
                 delivered.setdefault(t['customer_id'], []).append(t)
     out = []
@@ -134,7 +135,37 @@ def contacts():
             'last_consultation': last.get(c['id'], ''),
             'delivered_model': ' '.join(filter(None, [delivered[c['id']][-1].get('model', ''), delivered[c['id']][-1].get('trim', '')])) if c['id'] in delivered else '',
         })
+    known = {x['phone'] for x in out}
+    names = {c['id']: c.get('name', '') for c in customers}
+    for party, t in _parties(contracts):
+        if party['phone'] in known or t['customer_id'] not in names:
+            continue
+        known.add(party['phone'])
+        out.append({
+            'id': t['customer_id'], 'phone': party['phone'],
+            'name': f"{party['name']} ({'·'.join(party.get('roles', []))} · {names[t['customer_id']]}님 계약)",
+            'status': '출고' if t.get('status') == 'delivered' else '계약',
+            'model': ' '.join(filter(None, [t.get('model', ''), t.get('trim', '')])),
+            'last_consultation': last.get(t['customer_id'], ''), 'delivered_model': '',
+        })
     return out
+
+
+def _parties(contracts):
+    """Co-owners, actual drivers and insurance holders recorded on live contracts."""
+    for t in contracts:
+        if t.get('status') in ('active', 'delivered'):
+            for party in t.get('parties') or []:
+                if phone(party.get('phone', '')):
+                    yield {**party, 'phone': phone(party['phone'])}, t
+
+
+def _party_index(db):
+    index = {}
+    for party, t in _parties(_records(db, 'contract')):
+        for n in _variants(party['phone']):
+            index.setdefault(n, t['customer_id'])
+    return index
 
 
 def _clean(item):
@@ -169,6 +200,7 @@ def store_communications(device_id, items):
     saved = unknown = skipped = 0
     with connect() as db:
         excluded = set(settings(db).get('mobile_excluded_numbers', []))
+        parties = None
         for raw in items:
             source_id, channel, direction, number, at, duration, body = _clean(raw)
             if _variants(number) & excluded:
@@ -180,6 +212,13 @@ def store_communications(device_id, items):
                 if row:
                     number = n
                     break
+            if not row:
+                if parties is None:
+                    parties = _party_index(db)
+                for n in sorted(_variants(number)):
+                    if n in parties:
+                        row, number = (parties[n],), n
+                        break
             if not row and number.startswith('82') and len(number) >= 11:
                 number = '0' + number[2:]
             if row:

@@ -12,6 +12,24 @@ STATES=['상담중','가망고객','잠재고객']
 FIELDS={'hot_customer','customer_grade','registration_date','name','phone','email','birth_date','gender','region','address','source','sns','memo','insurance'}
 VEHICLE={'model','trim','color','price','vin','plate','expected_delivery'}
 CONTRACT_CHECK_DEFAULTS=[('document','계약서 작성'),('deposit','계약금 확인'),('allocation','차량 배정'),('finance','금융 승인'),('balance','잔금 확인'),('insurance','보험 가입'),('registration','차량 등록'),('delivery','출고 완료')]
+PARTY_ROLES=('공동명의','실운전자','보험계약자')
+def contract_parties(items):
+    """People on a contract besides the customer: co-owners, the actual driver, the insurance holder."""
+    if not isinstance(items,list) or len(items)>10:raise DomainError('관계인은 최대 10명까지 등록할 수 있습니다.')
+    out=[]
+    for x in items:
+        if not isinstance(x,dict):raise DomainError('관계인 정보를 확인하세요.')
+        name=str(x.get('name','')).strip();num=phone(x.get('phone',''))
+        roles=x.get('roles',[])
+        if not name or len(name)>80 or len(num)>20:raise DomainError('관계인 이름과 연락처를 확인하세요.')
+        if not isinstance(roles,list) or not roles or any(r not in PARTY_ROLES for r in roles):raise DomainError('관계인 역할을 선택하세요.')
+        pid=str(x.get('id') or uid())
+        if not re.fullmatch(r'[A-Za-z0-9_-]{1,100}',pid):raise DomainError('관계인 정보를 확인하세요.')
+        birth=str(x.get('birth_date','') or '');date_value(birth)
+        memo=str(x.get('memo','') or '').strip()
+        if len(memo)>200:raise DomainError('관계인 메모는 200자 이하로 입력하세요.')
+        out.append({'id':pid,'name':name,'phone':num,'roles':[r for r in PARTY_ROLES if r in roles],'birth_date':birth,'memo':memo})
+    return out
 def contract_checks(r):
     if 'contract_check_items' in r:return [dict(x) for x in r['contract_check_items']]
     old=r.get('checklist',{});mapping={'차량 배정':'차량배정','보험 가입':'보험가입여부'}
@@ -500,6 +518,7 @@ def _apply(op):
                     if not item:raise DomainError('메모를 찾을 수 없습니다.')
                     item.update(content=text,updated_at=now())
                 r['contract_memos']=entries;r['contract_memo']='\n\n'.join(x['content'] for x in entries)
+            if 'parties' in d:r['parties']=contract_parties(d['parties'])
             r.update({k:d[k] for k in extra if k in d})
             date_value(r.get('contract_date'),True);date_value(r.get('expected_transport'));date_value(r.get('expected_allocation'));date_value(r.get('expected_payment'));date_value(r.get('expected_registration'))
             r['vin']=str(r.get('vin','')).upper()
