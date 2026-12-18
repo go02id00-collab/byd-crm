@@ -11,7 +11,8 @@ class Collector(private val ctx: Context, private val prefs: Prefs) {
     data class Batch(val items: List<JSONObject>, val callCursor: Long, val smsCursor: Long)
     data class RecentCall(val id: Long, val customer: Customer, val endedAt: Long)
 
-    private val limit = 400
+    /** Per request; the Mac accepts at most 500 items and 2 MB, so stay well under both. */
+    private val limit = 200
 
     fun collect(): Batch {
         val items = ArrayList<JSONObject>()
@@ -26,7 +27,7 @@ class Collector(private val ctx: Context, private val prefs: Prefs) {
             arrayOf(callCursor.toString(), since.toString()),
             "${CallLog.Calls._ID} ASC",
         )?.use { c ->
-            while (c.moveToNext() && items.size < limit) {
+            while (items.size < limit && c.moveToNext()) {
                 val id = c.getLong(0)
                 callCursor = id
                 val number = c.getString(1)
@@ -53,7 +54,7 @@ class Collector(private val ctx: Context, private val prefs: Prefs) {
             arrayOf(smsCursor.toString(), since.toString()),
             "${Telephony.Sms._ID} ASC",
         )?.use { c ->
-            while (c.moveToNext() && items.size < limit * 2) {
+            while (items.size < limit && c.moveToNext()) {
                 val id = c.getLong(0)
                 smsCursor = id
                 val direction = when (c.getInt(3)) {
