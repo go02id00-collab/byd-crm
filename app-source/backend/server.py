@@ -56,6 +56,9 @@ class Handler(BaseHTTPRequestHandler):
     return self.send(200,{'items':mobile.communications_for(cid)})
    if path=='/api/summary/status':return self.send(200,recordings.status())
    if path=='/api/summary/list':return self.send(200,recordings.list_view())
+   if path=='/api/outbox':
+    from . import outbox
+    return self.send(200,{'items':outbox.listing()})
    if path=='/api/google/status':return self.send(200,google.status())
    if path=='/api/google/start':return self.send(200,{'url':google.start()})
    if path=='/api/google/callback':
@@ -154,6 +157,12 @@ class Handler(BaseHTTPRequestHandler):
     with connect() as db:
      if not db.execute("SELECT 1 FROM records WHERE id=? AND kind='customer'",(str(body.get('customer_id','')),)).fetchone():raise DomainError('고객을 찾을 수 없습니다.',404)
     return self.send(200,{'moved':mobile.claim_unknown(body.get('phone'),body['customer_id'])})
+   if path=='/api/outbox/add':
+    from . import outbox
+    return self.send(200,outbox.add(body.get('customer'),body.get('body')))
+   if path=='/api/outbox/cancel':
+    from . import outbox
+    return self.send(200,outbox.result(body.get('id'),False,'cancelled'))
    if path=='/api/summary/key':return self.send(200,recordings.save_key(body.get('key')))
    if path=='/api/summary/key/delete':return self.send(200,recordings.delete_key())
    if path=='/api/summary/settings':

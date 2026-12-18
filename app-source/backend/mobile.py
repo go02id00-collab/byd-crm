@@ -374,8 +374,9 @@ def _likely_numbers(db):
 
 
 def ensure_columns():
-    from . import recordings
+    from . import recordings, outbox
     recordings.ensure_schema()
+    outbox.ensure_schema()
     with connect() as db:
         have = {r[1] for r in db.execute('PRAGMA table_info(unknown_contacts)')}
         for col, kind in (('duration', 'INTEGER'), ('saved_contact', 'INTEGER')):
@@ -530,6 +531,9 @@ def make_handler(store_lock, on_change=None):
                     return self.send(401, {'error': '연결되지 않은 기기입니다.'})
                 if path == '/m/contacts':
                     return self.send(200, {'contacts': contacts(), 'excluded': self.excluded()})
+                if path == '/m/outbox':
+                    from . import outbox
+                    return self.send(200, {'items': outbox.pending()})
                 if path == '/m/recordings/wanted':
                     from . import recordings
                     return self.send(200, recordings.wanted(d['id']))
@@ -573,6 +577,9 @@ def make_handler(store_lock, on_change=None):
                         db.execute('INSERT OR REPLACE INTO settings VALUES (?,?)',
                                    ('mobile_recording_scan', json.dumps({'at': now(), 'folders': clean}, ensure_ascii=False)))
                     return self.send(200, {'ok': True})
+                if path == '/m/outbox/result':
+                    from . import outbox
+                    return self.send(200, outbox.result(body.get('id'), body.get('ok') is True, body.get('error')))
                 if path == '/m/recordings/missing':
                     from . import recordings
                     return self.send(200, recordings.missing(d['id'], body.get('source_ids')))

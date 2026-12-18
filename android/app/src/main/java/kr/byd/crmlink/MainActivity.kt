@@ -163,6 +163,7 @@ private fun Screen() {
                 }
             }
         }
+        if (prefs.paired) OutboxSection(granted[Manifest.permission.SEND_SMS] == true, tick) { message = it; tick++ }
         if (prefs.paired) BulkSection(granted[Manifest.permission.SEND_SMS] == true) { message = it }
         SendSection(granted[Manifest.permission.SEND_SMS] == true) { message = it; tick++ }
         message?.let { Text(it, color = Navy, fontWeight = FontWeight.SemiBold) }
@@ -325,6 +326,68 @@ private fun SendSection(allowed: Boolean, onDone: (String) -> Unit) {
                 }) { Text("보내기") }
             },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("취소") } },
+        )
+    }
+}
+
+@Composable
+private fun OutboxSection(allowed: Boolean, tick: Int, onDone: (String) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var version by remember { mutableIntStateOf(0) }
+    val items = remember(tick, version) { Outbox.items(ctx) }
+    var sending by remember { mutableStateOf<String?>(null) }
+    var confirmAll by remember { mutableStateOf(false) }
+    if (items.isEmpty()) return
+    suspend fun sendOne(o: JSONObject): Boolean {
+        val id = o.optString("id")
+        sending = id
+        val err = TextSender.send(ctx, o.optString("phone"), o.optString("body"))
+        Outbox.finish(ctx, id, err == null, err)
+        sending = null; version++
+        if (err != null) onDone("${o.optString("name")} 고객: $err")
+        return err == null
+    }
+    Section("보낼 문자 ${items.size}건") {
+        Text("맥 CRM에서 준비한 문자입니다. 내용을 확인하고 보내기를 누르세요.", fontSize = 13.sp, color = Color.DarkGray)
+        if (!allowed) Text("위 '권한 허용하기'에서 문자 보내기를 허용하세요.", color = Color(0xFFB42318), fontSize = 13.sp)
+        for (o in items) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("${o.optString("name")} 고객 · ${o.optString("phone").let { if (it.length >= 4) "…" + it.takeLast(4) else it }}", fontWeight = FontWeight.SemiBold, color = Navy)
+                    Text(o.optString("body"))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(enabled = allowed && sending == null, onClick = {
+                            scope.launch { if (sendOne(o)) onDone("${o.optString("name")} 고객에게 보냈습니다."); Sync.now(ctx) }
+                        }) { Text(if (sending == o.optString("id")) "보내는 중…" else "보내기") }
+                        TextButton(enabled = sending == null, onClick = {
+                            Outbox.finish(ctx, o.optString("id"), false, "cancelled"); version++; Sync.now(ctx)
+                        }) { Text("보내지 않기") }
+                    }
+                }
+            }
+        }
+        if (items.size > 1) OutlinedButton(enabled = allowed && sending == null, onClick = { confirmAll = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("${items.size}건 모두 보내기")
+        }
+    }
+    if (confirmAll) {
+        AlertDialog(
+            onDismissRequest = { confirmAll = false },
+            title = { Text("${items.size}건을 모두 보낼까요?") },
+            text = { Text(items.joinToString("\n") { "· " + it.optString("name") + " 고객" }) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmAll = false
+                    val list = items.toList()
+                    scope.launch {
+                        var ok = 0
+                        for ((i, o) in list.withIndex()) { if (sendOne(o)) ok++; if (i < list.size - 1) kotlinx.coroutines.delay(3000) }
+                        onDone("${ok}건 보냈습니다."); Sync.now(ctx)
+                    }
+                }) { Text("모두 보내기") }
+            },
+            dismissButton = { TextButton(onClick = { confirmAll = false }) { Text("취소") } },
         )
     }
 }
