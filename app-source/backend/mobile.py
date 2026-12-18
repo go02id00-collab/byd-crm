@@ -332,6 +332,10 @@ def store_communications(device_id, items):
                     'INSERT OR IGNORE INTO communications VALUES (?,?,?,?,?,?,?,?,?,?,?)',
                     (uid(), device_id, source_id, row[0], channel, direction, number, at, duration, body, now()))
                 saved += cur.rowcount
+            elif saved_contact == 1:
+                # Saved in the phone's contacts but not a customer: friends and family stay private.
+                db.execute('DELETE FROM unknown_contacts WHERE phone=?', (number,))
+                skipped += 1
             else:
                 cur = db.execute(
                     'INSERT INTO unknown_contacts (id,device_id,source_id,channel,direction,phone,at,created_at,duration,saved_contact) '
@@ -404,7 +408,7 @@ def unknown_list():
         likely = _likely_numbers(db)
         rows = db.execute(
             'SELECT phone,COUNT(*) n,MAX(at) last,GROUP_CONCAT(DISTINCT channel) channels,MAX(COALESCE(saved_contact,0)) saved '
-            'FROM unknown_contacts GROUP BY phone ORDER BY last DESC').fetchall()
+            'FROM unknown_contacts GROUP BY phone HAVING MAX(COALESCE(saved_contact,0))=0 ORDER BY last DESC').fetchall()
         out = [{**dict(r), 'likely': likely.get(r['phone'], [])} for r in rows]
         out.sort(key=lambda x: not x['likely'])  # stable: newest first within each group
         return out
