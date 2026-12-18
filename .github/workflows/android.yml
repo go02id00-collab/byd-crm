@@ -31,7 +31,7 @@ jobs:
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
             echo "SIGNING_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
           else
-            echo "::warning::SIGNING_KEYSTORE_B64 secret is missing; the APK is debug-signed and cannot update an installed release build."
+            echo "::warning::SIGNING_KEYSTORE_B64 secret is missing; the APK is unsigned and must be signed before install."
           fi
       - name: Build APK
         env:
@@ -42,7 +42,7 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk "CRM-Link-${{ github.run_number }}.apk"
+          f=$(ls app/build/outputs/apk/release/*.apk | head -1); cp "$f" "CRM-Link-${{ github.run_number }}.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: crm-link-apk

@@ -31,7 +31,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = if (System.getenv("SIGNING_KEYSTORE") != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            signingConfig = if (System.getenv("SIGNING_KEYSTORE") != null) signingConfigs.getByName("release") else null
         }
     }
     compileOptions {
