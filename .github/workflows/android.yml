@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -48,3 +48,9 @@ jobs:
           name: crm-link-apk
           path: android/CRM-Link-*.apk
           retention-days: 30
+      - name: Publish build to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-${{ github.run_number }}"
+          gh release create "$tag" "CRM-Link-${{ github.run_number }}.apk" --draft --title "$tag" --notes "Unsigned build ${{ github.sha }}" --target "${{ github.sha }}"
