@@ -1,0 +1,37 @@
+name: whisper-cli (macOS arm64)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/whisper.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Build whisper.cpp (static, Metal embedded)
+        run: |
+          TAG=$(curl -fsSL https://api.github.com/repos/ggml-org/whisper.cpp/releases/latest | python3 -c 'import json,sys;print(json.load(sys.stdin)["tag_name"])')
+          echo "TAG=$TAG" >> $GITHUB_ENV
+          git clone --depth 1 --branch "$TAG" https://github.com/ggml-org/whisper.cpp src
+          cd src
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+            -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DGGML_NATIVE=OFF \
+            -DGGML_BLAS=ON -DWHISPER_SDL2=OFF -DWHISPER_CURL=OFF \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0
+          cmake --build build -j 4 --config Release --target whisper-cli
+          mkdir -p ../out
+          cp build/bin/whisper-cli ../out/whisper-cli
+          cp LICENSE ../out/whisper.cpp-LICENSE
+          otool -L ../out/whisper-cli
+          ../out/whisper-cli --help | head -5
+          cd ../out && shasum -a 256 whisper-cli > whisper-cli.sha256 && echo "$TAG" > whisper.cpp-VERSION
+      - name: Attach to draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          gh release create "whisper-${TAG}-${GITHUB_RUN_NUMBER}" --draft --repo "$GITHUB_REPOSITORY" \
+            --title "whisper-cli ${TAG}" --notes "whisper.cpp ${TAG} static arm64 build" \
+            whisper-cli whisper-cli.sha256 whisper.cpp-LICENSE whisper.cpp-VERSION
