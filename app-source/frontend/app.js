@@ -7,7 +7,7 @@ let offlineReady=false;
 const offlineStatus=()=>!window.isSecureContext?'오프라인 사용에는 HTTPS 주소가 필요합니다.':offlineReady?'오프라인 화면 준비 완료 · 이 기기에 저장한 자료를 사용할 수 있습니다.':'오프라인 화면 준비 전 · 서버에 연결한 상태로 잠시 기다린 후 확인하세요.';
 async function prepareOffline(){
  if(!('serviceWorker' in navigator)||!window.isSecureContext)return;
- try{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;const check=async()=>{const c=await caches.open('byd-shell-desktop-15');offlineReady=(await Promise.all(['/','/index.html','/styles.css','/app.js','/sync.js','/dashboard-utils.mjs','/statistics.mjs','/crm-vehicle-colors.mjs','/customer-overview.mjs','/manifest.webmanifest','/vehicles/dolphin.png','/vehicles/atto3.png','/vehicles/seal.png','/vehicles/sealion7.png','/vehicles/sealion6.png','/vehicle-default.svg','/icon.svg','/icon-192.png','/icon-512.png'].map(p=>c.match(p)))).every(Boolean)&&!!navigator.serviceWorker.controller;render();};navigator.serviceWorker.addEventListener('controllerchange',check);await check();}catch{toast('오프라인 화면 저장을 완료하지 못했습니다. 연결 상태와 저장공간을 확인하세요.');}
+ try{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;const check=async()=>{const c=await caches.open('byd-shell-desktop-16');offlineReady=(await Promise.all(['/','/index.html','/styles.css','/app.js','/sync.js','/dashboard-utils.mjs','/statistics.mjs','/crm-vehicle-colors.mjs','/customer-overview.mjs','/manifest.webmanifest','/vehicles/dolphin.png','/vehicles/atto3.png','/vehicles/seal.png','/vehicles/sealion7.png','/vehicles/sealion6.png','/vehicle-default.svg','/icon.svg','/icon-192.png','/icon-512.png'].map(p=>c.match(p)))).every(Boolean)&&!!navigator.serviceWorker.controller;render();};navigator.serviceWorker.addEventListener('controllerchange',check);await check();}catch{toast('오프라인 화면 저장을 완료하지 못했습니다. 연결 상태와 저장공간을 확인하세요.');}
 }
 const $=s=>document.querySelector(s), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const all=kind=>S.records.filter(r=>r.kind===kind&&(kind!=='consultation'||!r.deleted_at)), rec=id=>S.records.find(r=>r.id===id), customer=id=>rec(id), activeCustomer=id=>customer(id)&&!customer(id).deleted_at;
@@ -55,7 +55,7 @@ let calendarMonth=S.today().slice(0,7),calendarSelected=S.today();
 let consultationSort='고객상태순';
 let composingSearch=false;
 let search='',statusFilter='전체',modelFilter='',sourceFilter='',settingTab='기본 설정',dirtyPage=false,googleState=null;
-let mobileState=null,mobileCode=null,mobileError='';const commCache={};
+let mobileShowAll=false,mobileState=null,mobileCode=null,mobileError='';const commCache={};
 const navs=[['dashboard','대시보드','M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z'],['customers','고객관리','M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M17 4a4 4 0 0 1 0 8 M22 21v-2a4 4 0 0 0-3-4'],['consultations','상담관리','M21 11a8 8 0 0 1-8 8H5l-4 3 2-6a8 8 0 0 1 0-10 9 9 0 0 1 18 5 M7 9h9 M7 13h6'],['contracts','계약관리','M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7 M9 16h7'],['deliveries','출고관리','M3 12l2-7h14l2 7v7H3z M3 12h18 M6 16h2 M16 16h2 M5 19v2 M19 19v2'],['statistics','통계','M4 20h16 M6 17V11 M12 17V4 M18 17V8'],['settings','설정','M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1z']];
 function route(){const [page='dashboard',id]=location.hash.slice(1).split('?')[0].split('/');if(page==='management')return {page:'customers'};return {page:navs.some(n=>n[0]===page)?page:'dashboard',id}}
 let googleFetchError=false;
@@ -836,6 +836,7 @@ async function action(name,id){
  if(name==='setting-tab'){settingTab=id;dirtyPage=false;render(true);if(id==='Google 연동')await loadGoogle();if(id==='휴대폰 연결')await loadMobile();return}
  if(name.startsWith('mobile-'))return mobileAction(name,id);
  if(name==='parties-edit')return partiesForm(id);
+ if(name==='related-add'||name==='related-remove')return relatedAction(name,id);
  if(name==='convert'){if(dirtyPage)throw new Error('입력 중인 상담·구매정보를 먼저 저장한 뒤 계약 처리해 주세요.');const p=rec(id);return confirm('계약 처리',`${esc(customer(p.customer_id).name)} 고객의 ${esc(p.model||'구매 건')}을 계약관리로 이동합니다. 상담 기록은 유지됩니다.`,async()=>{const contractId=S.id();await S.submit('contract.create',{id:contractId,case_id:id},p.version);go('contracts/'+contractId)},'계약 처리')}
  if(name==='delivery-file-menu'){const f=[...S.fileList,...S.attachments].find(x=>x.id===id);return modal('첨부파일',`<p>${esc(f?.name||'')}</p>${btn('파일 삭제','delete-case-file',id,'danger')}`,()=>close(),'닫기');}
  if(name==='delivery-customer-edit')return customerForm(id);
@@ -1003,13 +1004,16 @@ function mobileSettings(){
  const m=mobileState,addr=(m.addresses||[]).map(a=>`${a}:${m.port}`);
  const code=mobileCode?`<div class="notice"><p>폰의 CRM 링크 앱에서 아래 내용을 입력하세요. 10분 동안 유효합니다.</p><dl class="detail-fields"><div><dt>연결 코드</dt><dd><b class="pair-code">${esc(mobileCode.code)}</b></dd></div><div><dt>맥 주소</dt><dd>${esc(addr.join(', ')||'와이파이 연결을 확인하세요')}</dd></div><div><dt>보안 확인값</dt><dd>${esc(String(mobileCode.fingerprint||'').slice(0,8).toUpperCase())}</dd></div></dl></div>`:'';
  const devices=(m.devices||[]).map(d=>`<tr><td>${esc(d.name)}</td><td>${date(d.created_at)}</td><td>${d.last_seen?esc(koreaTime(d.last_seen)):'—'}</td><td>${btn('연결 해제','mobile-revoke',d.id,'danger text-button')}</td></tr>`);
- const unknown=(m.unknown||[]).map(u=>`<tr><td>${formatPhone(u.phone)}</td><td>${esc(koreaTime(u.last))}</td><td>${u.n}건 · ${esc(String(u.channels||'').replace('call','통화').replace('sms','문자').replace('mms','MMS'))}</td><td class="actions">${btn('고객 등록','mobile-unknown-register',u.phone,'text-button')}${btn('무시','mobile-unknown-dismiss',u.phone,'text-button')}${btn('계속 제외','mobile-unknown-exclude',u.phone,'text-button')}</td></tr>`);
- return `<h2>휴대폰 연결</h2><p>폰의 <b>CRM 링크</b> 앱이 같은 와이파이에서 고객과의 통화·문자 기록을 이 CRM에 올립니다. 고객 번호와의 기록만 저장하고, 다른 번호는 번호와 시간만 7일 보관합니다.</p>
+ const allUnknown=m.unknown||[],likelyCount=allUnknown.filter(u=>u.likely?.length).length,shown=[...allUnknown.filter(u=>u.likely?.length),...allUnknown.filter(u=>!u.likely?.length).slice(0,mobileShowAll?100000:50)];
+ const suggestions=(m.suggestions||[]).map((s,i)=>`<tr><td><b>${esc(s.contact_name)}</b><br><small class="muted">${formatPhone(s.phone)}</small></td><td>${s.records?s.records+'건':'기록 없음'}</td><td class="actions">${s.candidates.map((c,j)=>btn(`${esc(c.customer_name)} 고객${c.relation?' · '+esc(c.relation):''}${c.person?' '+esc(c.person):''}로 연결`,'mobile-hint-link',i+':'+j,'primary')).join('')}${btn('아님','mobile-hint-dismiss',s.phone,'text-button')}</td></tr>`);
+ const unknown=shown.map(u=>`<tr class="${u.likely?.length?'likely-consult':''}"><td>${formatPhone(u.phone)}${u.likely?.length?`<br><span class="badge 상담가능">상담 가능성 높음</span> <small class="muted">${esc(u.likely.join(' · '))}</small>`:''}${u.saved?'<br><small class="muted">폰 연락처에 저장된 번호</small>':''}</td><td>${esc(koreaTime(u.last))}</td><td>${u.n}건 · ${esc(String(u.channels||'').replace('call','통화').replace('sms','문자').replace('mms','MMS'))}</td><td class="actions">${btn('고객 등록','mobile-unknown-register',u.phone,'text-button')}${btn('무시','mobile-unknown-dismiss',u.phone,'text-button')}${btn('계속 제외','mobile-unknown-exclude',u.phone,'text-button')}</td></tr>`);
+ return `<h2>휴대폰 연결</h2><p>폰의 <b>CRM 링크</b> 앱이 같은 와이파이에서 고객과의 통화·문자 기록을 이 CRM에 올립니다. 고객 번호와의 기록만 저장하고, 다른 번호는 번호와 시간만 7일(상담 가능성 높은 번호는 60일) 보관합니다.</p>
 <dl class="detail-fields"><div><dt>폰 연결</dt><dd>${m.running?'켜짐':'꺼짐'}</dd></div><div><dt>맥 주소</dt><dd>${esc(addr.join(', ')||'—')}</dd></div></dl>
 <div class="actions">${btn(m.devices?.length?'새 폰 연결 코드 받기':'연결 코드 받기','mobile-pair','','primary')}${m.running?btn('폰 연결 끄기','mobile-disable','','text-button'):btn('폰 연결 켜기','mobile-enable','','text-button')}</div>${code}
 <p class="small muted">처음 켤 때 macOS가 '들어오는 연결 허용' 창을 띄우면 '허용'을 누르세요.</p>
 <h3>연결된 폰</h3>${table(['기기','연결일','마지막 동기화',''],devices)}
-<h3>미등록 번호함</h3><p class="small muted">고객이 아닌 번호와의 연락입니다. 7일이 지나면 자동으로 지워집니다. '고객 등록' 후에는 그동안의 통화·문자 기록이 고객에게 옮겨집니다.</p>${table(['번호','마지막 연락','내역',''],unknown)}`;
+<h3>고객 가족·지인 추천 ${suggestions.length?`<span class="badge">${suggestions.length}</span>`:''}</h3><p class="small muted">폰 연락처 이름에 고객 이름이 들어간 번호입니다(예: 김민지고객남편(김희건)). 맞으면 연결을 누르세요. 그 번호의 통화·문자가 그 고객 기록에 쌓입니다.</p>${suggestions.length?table(['폰 연락처','기록','연결할 고객'],suggestions):'<p class="muted">추천할 번호가 없습니다.</p>'}
+<h3>미등록 번호함</h3><p class="small muted">고객이 아닌 번호와의 연락입니다. 폰 연락처에 없고 1분 넘게 통화했거나, 두 번 이상 통화했거나, 문자를 주고받은 번호는 '상담 가능성 높음'으로 맨 위에 두고 60일 보관합니다. 나머지는 7일 뒤 지워집니다. '고객 등록' 후에는 그동안의 기록이 고객에게 옮겨집니다.</p><p><b>상담 가능성 높음 ${likelyCount}개</b> · 전체 ${allUnknown.length}개</p>${table(['번호','마지막 연락','내역',''],unknown)}${allUnknown.length>shown.length?btn(`나머지 ${allUnknown.length-shown.length}개 더 보기`,'mobile-unknown-more','','text-button'):''}`;
 }
 async function mobileAction(name,id){
  const api=S.api;
@@ -1017,14 +1021,22 @@ async function mobileAction(name,id){
  if(name==='mobile-enable'||name==='mobile-disable'){await api('/api/mobile/enable',{enabled:name==='mobile-enable'});mobileCode=null;return loadMobile()}
  if(name==='mobile-revoke')return confirm('폰 연결 해제','이 폰은 더 이상 기록을 올릴 수 없고, 다음 동기화 때 폰의 고객 정보 사본이 지워집니다.',async()=>{await api('/api/mobile/revoke',{device_id:id});await loadMobile()},'연결 해제');
  if(name==='mobile-unknown-dismiss'||name==='mobile-unknown-exclude'){await api('/api/mobile/unknown/dismiss',{phone:id,exclude:name==='mobile-unknown-exclude'});toast(name==='mobile-unknown-exclude'?'이 번호는 앞으로 기록하지 않습니다.':'목록에서 지웠습니다.');return loadMobile()}
+ if(name==='mobile-unknown-more'){mobileShowAll=true;return render(true)}
+ if(name==='mobile-hint-dismiss'){await api('/api/mobile/suggestion/dismiss',{phone:id});toast('추천에서 뺐습니다.');return loadMobile()}
+ if(name==='mobile-hint-link'){const [i,j]=id.split(':').map(Number),s=mobileState.suggestions[i],c=s.candidates[j];const r=await api('/api/mobile/suggestion/link',{phone:s.phone,customer_id:c.customer_id,name:c.person||`${c.customer_name} 고객 ${c.relation}`.trim(),relation:c.relation});await S.sync?.();toast(`${c.customer_name} 고객에게 연결했습니다.${r.moved?` 기록 ${r.moved}건을 옮겼습니다.`:''}`);return loadMobile()}
  if(name==='mobile-unknown-register'){customerForm();const f=$('#modal-form');if(f?.elements.phone)f.elements.phone.value=formatPhone(id);return}
 }
 function paintComms(){
  const page=$('.customer-profile-page');if(!page)return;
  const {page:p,id}=route(),cid=p==='customers'?id:rec(id)?.customer_id;if(!cid)return;
+ const owner=customer(cid);
+ let rel=page.querySelector('.related-panel');
+ if(!rel){rel=document.createElement('section');rel.className='card related-panel';page.appendChild(rel);}
+ rel.innerHTML=relatedPanel(owner);
  let box=page.querySelector('.comm-panel');
  if(!box){box=document.createElement('section');box.className='card comm-panel';box.setAttribute('aria-label','통화·문자 기록');page.appendChild(box);}
- const draw=()=>{const items=commCache[cid];box.innerHTML=`<h2>통화·문자</h2>${!items?'<p class="muted">불러오는 중…</p>':!items.length?'<p class="muted">폰에서 올라온 통화·문자 기록이 없습니다. 설정 → 휴대폰 연결에서 폰을 연결하세요.</p>':`<ul class="comm-list">${items.map(x=>`<li class="comm-${esc(x.channel)} comm-${esc(x.direction)}"><span class="comm-when">${esc(koreaTime(x.at))}</span> <b>${esc(commLabel[x.channel]?.[x.direction]||x.channel)}</b>${x.channel==='call'&&x.duration?` · ${duration(x.duration)}`:''}${x.body?`<p class="comm-body">${esc(x.body)}</p>`:''}</li>`).join('')}</ul>`}`;};
+ const who=otherNumbers(owner);
+ const draw=()=>{const items=commCache[cid];box.innerHTML=`<h2>통화·문자</h2>${!items?'<p class="muted">불러오는 중…</p>':!items.length?'<p class="muted">폰에서 올라온 통화·문자 기록이 없습니다. 설정 → 휴대폰 연결에서 폰을 연결하세요.</p>':`<ul class="comm-list">${items.map(x=>`<li class="comm-${esc(x.channel)} comm-${esc(x.direction)}"><span class="comm-when">${esc(koreaTime(x.at))}</span> <b>${esc(commLabel[x.channel]?.[x.direction]||x.channel)}</b>${who[x.phone]?` · <span class="comm-who">${esc(who[x.phone])}</span>`:''}${x.channel==='call'&&x.duration?` · ${duration(x.duration)}`:''}${x.body?`<p class="comm-body">${esc(x.body)}</p>`:''}</li>`).join('')}</ul>`}`;};
  draw();
  if(box.dataset.loading===cid)return;box.dataset.loading=cid;
  fetch('/api/mobile/communications?customer_id='+encodeURIComponent(cid)).then(r=>r.ok?r.json():{items:[]}).then(j=>{commCache[cid]=j.items||[];if(box.isConnected)draw();}).catch(()=>{commCache[cid]=commCache[cid]||[];if(box.isConnected)draw();});
@@ -1040,9 +1052,28 @@ function partiesForm(id){
  const t=rec(id);if(!t)return;
  const list=[...(t.parties||[])];while(list.length<Math.min(10,(t.parties||[]).length+2))list.push({id:'',name:'',phone:'',roles:[],birth_date:'',memo:''});
  const row=(x,i)=>`<fieldset class="party-edit"><legend>관계인 ${i+1}</legend><input type="hidden" name="p${i}_id" value="${esc(x.id)}"><div class="form-grid">${field('이름','p'+i+'_name',x.name,'text','maxlength="80"')}${field('연락처','p'+i+'_phone',x.phone?formatPhone(x.phone):'','tel','maxlength="20"')}${field('생년월일','p'+i+'_birth_date',x.birth_date,'date')}${field('메모','p'+i+'_memo',x.memo,'text','maxlength="200" placeholder="예: 배우자, 아들"')}</div><div class="actions">${PARTY_ROLES.map(r=>`<label class="check"><input type="checkbox" name="p${i}_role" value="${r}" ${x.roles.includes(r)?'checked':''}>${r}</label>`).join('')}</div></fieldset>`;
- modal('관계인 (공동명의 · 실운전자 · 보험계약자)',`<p class="small muted">이름을 비우면 그 칸은 저장되지 않습니다. 실운전자는 출고 후 관리 문자를, 관계인 모두 생일 문자를 받게 됩니다.</p>${list.map(row).join('')}`,async f=>{
+ const related=customer(t.customer_id)?.related||[];
+ const picker=related.length?`<label>가족·지인에서 불러오기<select data-party-pick><option value="">선택하면 빈 칸에 채워집니다</option>${related.map((r,i)=>`<option value="${i}">${esc([r.relation,r.name].filter(Boolean).join(' '))} · ${formatPhone(r.phone)}</option>`).join('')}</select></label>`:'';
+ modal('관계인 (공동명의 · 실운전자 · 보험계약자)',`${picker}<p class="small muted">이름을 비우면 그 칸은 저장되지 않습니다. 실운전자는 출고 후 관리 문자를, 관계인 모두 생일 문자를 받게 됩니다.</p>${list.map(row).join('')}`,async f=>{
   const fd=new FormData(f),parties=[];
   list.forEach((_,i)=>{const name=String(fd.get('p'+i+'_name')||'').trim();if(!name)return;const roles=fd.getAll('p'+i+'_role');if(!roles.length)throw new Error(name+'님의 역할을 하나 이상 선택하세요.');parties.push({id:String(fd.get('p'+i+'_id')||'')||S.id(),name,phone:String(fd.get('p'+i+'_phone')||''),birth_date:String(fd.get('p'+i+'_birth_date')||''),memo:String(fd.get('p'+i+'_memo')||'').trim(),roles});});
   await S.submit('contract.update',{id,parties},rec(id).version);close();render(true);toast('관계인을 저장했습니다.');
  });
+ $('#modal-form [data-party-pick]')?.addEventListener('change',e=>{const r=related[Number(e.target.value)];if(!r)return;const f=$('#modal-form'),i=list.findIndex((_,k)=>!f.elements['p'+k+'_name'].value.trim());if(i<0){toast('빈 칸이 없습니다. 저장 후 다시 열어 주세요.');return}f.elements['p'+i+'_name'].value=r.name;f.elements['p'+i+'_phone'].value=formatPhone(r.phone);f.elements['p'+i+'_memo'].value=r.relation||'';e.target.value='';});
+}
+
+function otherNumbers(c){
+ const out={};if(!c)return out;
+ for(const r of c.related||[])out[r.phone]=[r.relation,r.name].filter(Boolean).join(' ');
+ for(const t of all('contract'))if(t.customer_id===c.id&&!t.deleted_at)for(const x of t.parties||[])if(x.phone&&!out[x.phone])out[x.phone]=x.roles.join('·')+' '+x.name;
+ return out;
+}
+function relatedPanel(c){
+ if(!c)return '';
+ const list=c.related||[];
+ return `<div class="card-head"><h2>가족·지인 <small class="muted">이 번호들의 통화·문자도 이 고객 기록에 쌓입니다</small></h2>${btn('+ 추가','related-add',c.id,'text-button')}</div>${list.length?list.map(r=>`<div class="party-row"><b>${esc(r.name)}</b>${r.relation?badge(r.relation):''}<span>${formatPhone(r.phone)}</span>${btn('삭제','related-remove',c.id+':'+r.id,'text-button danger')}</div>`).join(''):'<p class="muted">등록된 가족·지인이 없습니다. 설정 → 휴대폰 연결의 추천에서 연결하거나 직접 추가하세요.</p>'}`;
+}
+async function relatedAction(name,id){
+ if(name==='related-add'){const c=customer(id);return modal('가족·지인 추가',`<div class="form-grid">${field('이름 *','name','','text','required maxlength="80"')}${field('연락처 *','phone','','tel','required maxlength="20"')}${field('관계','relation','','text','maxlength="40" placeholder="예: 남편, 아들, 회사 동료"')}</div>`,async f=>{const d=formData(f);await S.submit('customer.update',{id,related:[...(c.related||[]),{id:S.id(),name:d.name.trim(),phone:d.phone,relation:d.relation.trim()}]},c.version);close();render(true);toast('가족·지인을 추가했습니다.');});}
+ if(name==='related-remove'){const [cid,rid]=id.split(':'),c=customer(cid),r=(c.related||[]).find(x=>x.id===rid);if(!r)return;return confirm('가족·지인 삭제',`${esc(r.name)} 님을 목록에서 뺍니다. 이미 쌓인 통화·문자 기록은 남습니다.`,async()=>{await S.submit('customer.update',{id:cid,related:(c.related||[]).filter(x=>x.id!==rid)},c.version);render(true);},'삭제');}
 }

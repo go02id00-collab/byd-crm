@@ -50,7 +50,7 @@ class Handler(BaseHTTPRequestHandler):
     return self.send(200,result)
    if path=='/api/mobile/status':
     with connect() as db:enabled=bool(settings(db).get('mobile_enabled'))
-    return self.send(200,{'enabled':enabled,'running':mobile.running(),'port':mobile.PORT,'addresses':mobile.lan_addresses(),'devices':mobile.devices(),'fingerprint':mobile.certificate_fingerprint(),'unknown':mobile.unknown_list()})
+    return self.send(200,{'enabled':enabled,'running':mobile.running(),'port':mobile.PORT,'addresses':mobile.lan_addresses(),'devices':mobile.devices(),'fingerprint':mobile.certificate_fingerprint(),'unknown':mobile.unknown_list(),'suggestions':mobile.suggestions()})
    if path=='/api/mobile/communications':
     cid=(q.get('customer_id') or [''])[0]
     return self.send(200,{'items':mobile.communications_for(cid)})
@@ -139,6 +139,11 @@ class Handler(BaseHTTPRequestHandler):
     return self.send(200,{**mobile.start_pairing(),'port':mobile.PORT,'addresses':mobile.lan_addresses(),'fingerprint':mobile.certificate_fingerprint()})
    if path=='/api/mobile/revoke':mobile.revoke(str(body.get('device_id',''))[:40]);return self.send(200,{'ok':True})
    if path=='/api/mobile/unknown/dismiss':mobile.dismiss_unknown(body.get('phone'),body.get('exclude') is True);return self.send(200,{'ok':True})
+   if path=='/api/mobile/suggestion/link':
+    def apply_op(op):
+     with LOCK:return apply(op)
+    return self.send(200,mobile.link_suggestion(body.get('phone'),str(body.get('customer_id','')),body.get('name'),body.get('relation'),apply_op))
+   if path=='/api/mobile/suggestion/dismiss':mobile.dismiss_suggestion(body.get('phone'));return self.send(200,{'ok':True})
    if path=='/api/mobile/unknown/claim':
     with connect() as db:
      if not db.execute("SELECT 1 FROM records WHERE id=? AND kind='customer'",(str(body.get('customer_id','')),)).fetchone():raise DomainError('고객을 찾을 수 없습니다.',404)
@@ -171,7 +176,7 @@ def maintenance(stop):
   except Exception as e:print('자동 유지관리 재시도 예정:',type(e).__name__)
 
 def main():
- initialize()
+ initialize();mobile.ensure_columns()
  from .sync import reconcile_contract_calendar
  reconcile_contract_calendar()
  with connect() as db:db.execute('INSERT OR IGNORE INTO settings VALUES (?,?)',('sync_generation',json.dumps('initial')))

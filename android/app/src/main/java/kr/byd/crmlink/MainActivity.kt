@@ -79,6 +79,8 @@ private val basicPermissions = buildList {
     add(Manifest.permission.READ_CALL_LOG)
     add(Manifest.permission.READ_SMS)
     add(Manifest.permission.READ_PHONE_STATE)
+    add(Manifest.permission.READ_CONTACTS)
+    add(if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE)
     if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
 }.toTypedArray()
 
@@ -113,6 +115,8 @@ private fun Screen() {
             Item("통화기록", granted[Manifest.permission.READ_CALL_LOG] == true)
             Item("문자", granted[Manifest.permission.READ_SMS] == true)
             Item("전화 상태", granted[Manifest.permission.READ_PHONE_STATE] == true)
+            Item("연락처 (고객 가족·지인 찾기)", granted[Manifest.permission.READ_CONTACTS] == true)
+            Item("오디오 (통화 녹음 찾기)", granted[if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE] == true)
             if (Build.VERSION.SDK_INT >= 33) Item("알림", granted[Manifest.permission.POST_NOTIFICATIONS] == true)
             if (granted.values.any { !it }) {
                 Button(onClick = { askPermissions.launch(basicPermissions) }, Modifier.fillMaxWidth()) { Text("권한 허용하기") }

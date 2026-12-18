@@ -61,7 +61,8 @@ def main():
     with sqlite3.connect(DATA/'crm.sqlite3') as db:
         if db.execute('PRAGMA integrity_check').fetchone()[0]!='ok': raise RuntimeError('DB 검사 실패. 백업 복원이 필요합니다.')
     initialize()
-    from . import server, google
+    from . import server, google, mobile as _mobile
+    _mobile.ensure_columns()
     from .storage import backup, LOCK
     from .database import settings
     from datetime import datetime

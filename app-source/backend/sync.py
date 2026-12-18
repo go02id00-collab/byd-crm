@@ -30,6 +30,20 @@ def contract_parties(items):
         if len(memo)>200:raise DomainError('관계인 메모는 200자 이하로 입력하세요.')
         out.append({'id':pid,'name':name,'phone':num,'roles':[r for r in PARTY_ROLES if r in roles],'birth_date':birth,'memo':memo})
     return out
+def customer_related(items):
+    """Family and acquaintances of a customer (e.g. 남편 김희건), so their calls count as the customer's."""
+    if not isinstance(items,list) or len(items)>30:raise DomainError('가족·지인은 최대 30명까지 등록할 수 있습니다.')
+    out=[];seen=set()
+    for x in items:
+        if not isinstance(x,dict):raise DomainError('가족·지인 정보를 확인하세요.')
+        name=str(x.get('name','')).strip();num=phone(x.get('phone',''));relation=str(x.get('relation','')).strip()
+        if not name or len(name)>80 or not 9<=len(num)<=20 or len(relation)>40:raise DomainError('가족·지인 이름과 연락처를 확인하세요.')
+        if num in seen:continue
+        seen.add(num)
+        pid=str(x.get('id') or uid())
+        if not re.fullmatch(r'[A-Za-z0-9_-]{1,100}',pid):raise DomainError('가족·지인 정보를 확인하세요.')
+        out.append({'id':pid,'name':name,'phone':num,'relation':relation})
+    return out
 def contract_checks(r):
     if 'contract_check_items' in r:return [dict(x) for x in r['contract_check_items']]
     old=r.get('checklist',{});mapping={'차량 배정':'차량배정','보험 가입':'보험가입여부'}
@@ -371,6 +385,7 @@ def _apply(op):
             if 'hot_customer' in d and type(d['hot_customer']) is not bool:raise DomainError('번개 지정 값을 확인하세요.')
             if 'customer_grade' in d and d['customer_grade'] not in ['일반','우수','VIP']:raise DomainError('고객등급을 확인하세요.')
             if 'customer_grade' in d and not any(json.loads(row[0]).get('status')=='delivered' for row in db.execute("SELECT data FROM records WHERE kind='contract' AND customer_id=?",(r['id'],))):raise DomainError('고객등급은 출고완료 고객만 선택할 수 있습니다.')
+            if 'related' in d:r['related']=customer_related(d['related'])
             r.update({k:d[k] for k in FIELDS if k in d});r['name']=require_text(r,'name');r['phone']=phone(r['phone']);reserve_phone(db,r['phone'],r['id']);result=save(db,r)
         elif action=='case.create':
             cid=d['customer_id'];customer_active(db,cid)

@@ -84,6 +84,24 @@ object Sync {
                 }
                 // Refresh the customer copy first so matching uses the newest list.
                 Customers.save(ctx, api.get("/m/contacts", 8000))
+                Phonebook.clearCache()
+                if (prefs.metaVersion < 1) {
+                    // 0.1.6: resend history once so the Mac learns call length and saved-contact flags.
+                    prefs.callCursor = 0; prefs.smsCursor = 0; prefs.metaVersion = 1
+                }
+                try {
+                    val hints = Phonebook.hints(ctx)
+                    val hash = hints.toString().hashCode()
+                    if (hash != prefs.hintsHash) {
+                        api.post("/m/contact-hints", JSONObject().put("items", hints), 15000)
+                        prefs.hintsHash = hash
+                    }
+                    val day = System.currentTimeMillis() / 86_400_000L
+                    if (day != prefs.scanDay) {
+                        api.post("/m/diagnostics", JSONObject().put("recording_folders", Phonebook.recordingFolders(ctx)))
+                        prefs.scanDay = day
+                    }
+                } catch (e: ApiException) { if (e.code == 401) throw e }
                 val notes = prefs.pendingNotes()
                 val left = ArrayList<JSONObject>()
                 for (n in notes) {

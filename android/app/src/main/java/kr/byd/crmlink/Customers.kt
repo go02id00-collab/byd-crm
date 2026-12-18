@@ -20,6 +20,7 @@ data class Customer(
     val model: String,
     val lastConsultation: String,
     val deliveredModel: String,
+    val kind: String = "customer",
 ) {
     /** One line for the caller card: name · car · status · last consultation. */
     fun summary(): String = listOf(
@@ -88,6 +89,7 @@ object Customers {
             val c = Customer(
                 o.optString("id"), o.optString("name"), normalizeNumber(o.optString("phone")),
                 o.optString("status"), o.optString("model"), o.optString("last_consultation"), o.optString("delivered_model"),
+                o.optString("kind", "customer"),
             )
             if (c.phone.isNotBlank()) map[c.phone] = c
         }
@@ -104,6 +106,12 @@ object Customers {
     fun isExcluded(ctx: Context, number: String?): Boolean {
         if (byNumber == null) load(ctx)
         return normalizeNumber(number) in excluded
+    }
+
+    /** Own customers only (not family or contract parties): id and name, for contact-name hints. */
+    fun owners(ctx: Context): List<Customer> {
+        if (byNumber == null) load(ctx)
+        return byNumber?.values?.filter { it.kind == "customer" && it.name.length >= 2 }.orEmpty()
     }
 
     fun count(ctx: Context): Int {

@@ -43,6 +43,7 @@ class Collector(private val ctx: Context, private val prefs: Prefs) {
                     .put("source_id", "call:$id").put("channel", "call").put("direction", direction)
                     .put("number", number).put("at", Instant.ofEpochMilli(c.getLong(2)).toString())
                     .put("duration", c.getLong(3))
+                if (Customers.find(ctx, number) == null) Phonebook.isSaved(ctx, number)?.let { o.put("saved_contact", it) }
                 items.add(o)
             }
         }
@@ -69,6 +70,7 @@ class Collector(private val ctx: Context, private val prefs: Prefs) {
                     .put("number", number).put("at", Instant.ofEpochMilli(c.getLong(2)).toString())
                 // Message text leaves the phone only for CRM customers.
                 if (Customers.find(ctx, number) != null) o.put("body", c.getString(4) ?: "")
+                else Phonebook.isSaved(ctx, number)?.let { o.put("saved_contact", it) }
                 items.add(o)
             }
         }

@@ -130,7 +130,7 @@ def contacts():
         own = sorted(cases.get(c['id'], []), key=lambda x: x.get('updated_at', ''), reverse=True)
         lead = own[0] if own else {}
         out.append({
-            'id': c['id'], 'name': c.get('name', ''), 'phone': phone(c['phone']),
+            'id': c['id'], 'kind': 'customer', 'name': c.get('name', ''), 'phone': phone(c['phone']),
             'status': lead.get('status', ''), 'model': ' '.join(filter(None, [lead.get('model', ''), lead.get('trim', '')])),
             'last_consultation': last.get(c['id'], ''),
             'delivered_model': ' '.join(filter(None, [delivered[c['id']][-1].get('model', ''), delivered[c['id']][-1].get('trim', '')])) if c['id'] in delivered else '',
@@ -142,12 +142,21 @@ def contacts():
             continue
         known.add(party['phone'])
         out.append({
-            'id': t['customer_id'], 'phone': party['phone'],
+            'id': t['customer_id'], 'kind': 'party', 'phone': party['phone'],
             'name': f"{party['name']} ({'·'.join(party.get('roles', []))} · {names[t['customer_id']]}님 계약)",
             'status': '출고' if t.get('status') == 'delivered' else '계약',
             'model': ' '.join(filter(None, [t.get('model', ''), t.get('trim', '')])),
             'last_consultation': last.get(t['customer_id'], ''), 'delivered_model': '',
         })
+    by_id = {c['id']: c for c in customers}
+    for c in customers:
+        for rel in c.get('related') or []:
+            if not rel.get('phone') or rel['phone'] in known:
+                continue
+            known.add(rel['phone'])
+            base = next(x for x in out if x['id'] == c['id'] and x['kind'] == 'customer')
+            out.append({**base, 'kind': 'related', 'phone': rel['phone'],
+                        'name': f"{rel['name']} ({c.get('name', '')} 고객 {rel.get('relation', '')})".replace(' )', ')')})
     return out
 
 
@@ -161,11 +170,107 @@ def _parties(contracts):
 
 
 def _party_index(db):
+    """Numbers that belong to a customer without being the customer's own: contract parties, family."""
     index = {}
+    for c in _records(db, 'customer'):
+        for rel in c.get('related') or []:
+            for n in _variants(phone(rel.get('phone', ''))):
+                if n:
+                    index.setdefault(n, c['id'])
     for party, t in _parties(_records(db, 'contract')):
         for n in _variants(party['phone']):
             index.setdefault(n, t['customer_id'])
     return index
+
+
+# --- Contact-name hints: phone contacts named after a CRM customer, e.g. "김민지고객남편(김희건)".
+
+MAX_HINTS = 3000
+
+
+def store_hints(items):
+    """The phone sends only contacts whose name contains a customer's name; the set replaces the last one."""
+    if not isinstance(items, list) or len(items) > MAX_HINTS:
+        raise ValueError('연락처 힌트 형식을 확인하세요.')
+    rows = []
+    for x in items:
+        if not isinstance(x, dict):
+            raise ValueError('연락처 힌트 형식을 확인하세요.')
+        number, name = phone(x.get('number')), str(x.get('contact_name', '')).strip()[:100]
+        ids = [str(i)[:100] for i in (x.get('customer_ids') or [])][:5]
+        if 9 <= len(number) <= 20 and name and ids:
+            if number.startswith('82') and len(number) >= 11:
+                number = '0' + number[2:]
+            rows.append((number, name, json.dumps(ids), now()))
+    with connect() as db:
+        db.execute('DELETE FROM contact_hints')
+        db.executemany('INSERT OR REPLACE INTO contact_hints VALUES (?,?,?,?)', rows)
+    return {'hints': len(rows)}
+
+
+def parse_hint(contact_name, customer_name):
+    """'김민지고객남편(김희건)' + '김민지' -> ('남편', '김희건')."""
+    rest = contact_name[contact_name.find(customer_name) + len(customer_name):] if customer_name in contact_name else contact_name
+    person = ''
+    if '(' in rest and ')' in rest.split('(', 1)[1]:
+        person = rest.split('(', 1)[1].split(')', 1)[0].strip()
+        rest = rest.split('(', 1)[0]
+    relation = rest.strip()
+    for word in ('고객님', '고객', '님'):
+        if relation.startswith(word):
+            relation = relation[len(word):].strip()
+    return relation.strip(' -_·/'), person
+
+
+def suggestions():
+    with connect() as db:
+        dismissed = set(settings(db).get('mobile_hint_dismissed', []))
+        excluded = set(settings(db).get('mobile_excluded_numbers', []))
+        owned = {r[0] for r in db.execute('SELECT phone FROM phones')} | set(_party_index(db))
+        customers = {c['id']: c for c in _records(db, 'customer')}
+        counts = {r[0]: (r[1], r[2]) for r in db.execute('SELECT phone,COUNT(*),MAX(at) FROM unknown_contacts GROUP BY phone')}
+        hints = db.execute('SELECT * FROM contact_hints').fetchall()
+    out = []
+    for h in hints:
+        number = h['phone']
+        if number in owned or number in dismissed or number in excluded:
+            continue
+        candidates = []
+        for cid in json.loads(h['customer_ids']):
+            c = customers.get(cid)
+            if c:
+                relation, person = parse_hint(h['contact_name'], c.get('name', ''))
+                candidates.append({'customer_id': cid, 'customer_name': c.get('name', ''), 'customer_phone': c.get('phone', ''),
+                                   'relation': relation, 'person': person})
+        if candidates:
+            n, last = counts.get(number, (0, ''))
+            out.append({'phone': number, 'contact_name': h['contact_name'], 'candidates': candidates, 'records': n, 'last': last or ''})
+    out.sort(key=lambda x: (-x['records'], x['contact_name']))
+    return out
+
+
+def link_suggestion(number, customer_id, name, relation, apply_op):
+    """Confirmed by the user: add the number to the customer's family list and move held records."""
+    number = phone(number)
+    name, relation = str(name or '').strip()[:80], str(relation or '').strip()[:40]
+    with connect() as db:
+        row = db.execute("SELECT data FROM records WHERE id=? AND kind='customer' AND deleted_at IS NULL", (customer_id,)).fetchone()
+    if not row:
+        raise DomainError('고객을 찾을 수 없습니다.', 404)
+    c = json.loads(row[0])
+    related = [dict(x) for x in c.get('related') or [] if x.get('phone') != number]
+    related.append({'id': uid(), 'name': name or f"{c.get('name', '')} 고객 {relation}".strip(), 'phone': number, 'relation': relation})
+    apply_op({'id': 'link-' + uuid.uuid4().hex, 'action': 'customer.update', 'version': c.get('version'),
+              'data': {'id': customer_id, 'related': related}})
+    return {'moved': claim_unknown(number, customer_id)}
+
+
+def dismiss_suggestion(number):
+    number = phone(number)
+    with connect() as db:
+        cfg = settings(db)
+        values = list(dict.fromkeys(cfg.get('mobile_hint_dismissed', []) + [number]))[-3000:]
+        db.execute('INSERT OR REPLACE INTO settings VALUES (?,?)', ('mobile_hint_dismissed', json.dumps(values)))
 
 
 def _clean(item):
@@ -203,6 +308,7 @@ def store_communications(device_id, items):
         parties = None
         for raw in items:
             source_id, channel, direction, number, at, duration, body = _clean(raw)
+            saved_contact = 1 if raw.get('saved_contact') is True else 0 if raw.get('saved_contact') is False else None
             if _variants(number) & excluded:
                 skipped += 1
                 continue
@@ -227,16 +333,60 @@ def store_communications(device_id, items):
                     (uid(), device_id, source_id, row[0], channel, direction, number, at, duration, body, now()))
                 saved += cur.rowcount
             else:
-                cur = db.execute('INSERT OR IGNORE INTO unknown_contacts VALUES (?,?,?,?,?,?,?,?)',
-                                 (uid(), device_id, source_id, channel, direction, number, at, now()))
+                cur = db.execute(
+                    'INSERT INTO unknown_contacts (id,device_id,source_id,channel,direction,phone,at,created_at,duration,saved_contact) '
+                    'VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(device_id,source_id) DO UPDATE SET '
+                    'duration=COALESCE(excluded.duration,duration), saved_contact=COALESCE(excluded.saved_contact,saved_contact)',
+                    (uid(), device_id, source_id, channel, direction, number, at, now(), duration, saved_contact))
                 unknown += cur.rowcount
     return {'saved': saved, 'unknown': unknown, 'skipped': skipped}
 
 
-def purge_unknown():
-    limit = (datetime.now(timezone.utc) - timedelta(days=UNKNOWN_DAYS)).isoformat()
+LIKELY_KEEP_DAYS = 60
+
+
+def _likely_numbers(db):
+    """Numbers not saved in the phone's contacts that look like a sales conversation:
+    a call of a minute or more, two or more calls, or texts in both directions."""
+    rows = db.execute(
+        "SELECT phone, SUM(channel='call') calls, MAX(CASE WHEN channel='call' THEN COALESCE(duration,0) END) longest, "
+        "SUM(channel='call' AND direction IN ('in','out') AND COALESCE(duration,0)>0) talked, "
+        "SUM(channel='sms' AND direction='in') sms_in, SUM(channel='sms' AND direction='out') sms_out, "
+        "MAX(COALESCE(saved_contact,0)) saved FROM unknown_contacts GROUP BY phone").fetchall()
+    out = {}
+    for r in rows:
+        if r['saved']:
+            continue
+        reasons = []
+        if (r['longest'] or 0) >= 60:
+            reasons.append(f"최장 통화 {r['longest'] // 60}분")
+        if (r['talked'] or 0) >= 2:
+            reasons.append(f"통화 {r['talked']}회")
+        if r['sms_in'] and r['sms_out']:
+            reasons.append('문자 주고받음')
+        if reasons:
+            out[r['phone']] = reasons
+    return out
+
+
+def ensure_columns():
     with connect() as db:
-        db.execute('DELETE FROM unknown_contacts WHERE created_at<?', (limit,))
+        have = {r[1] for r in db.execute('PRAGMA table_info(unknown_contacts)')}
+        for col, kind in (('duration', 'INTEGER'), ('saved_contact', 'INTEGER')):
+            if col not in have:
+                db.execute(f'ALTER TABLE unknown_contacts ADD COLUMN {col} {kind}')
+
+
+def purge_unknown():
+    now_ = datetime.now(timezone.utc)
+    short = (now_ - timedelta(days=UNKNOWN_DAYS)).isoformat()
+    long = (now_ - timedelta(days=LIKELY_KEEP_DAYS)).isoformat()
+    with connect() as db:
+        likely = set(_likely_numbers(db))
+        db.execute('DELETE FROM unknown_contacts WHERE created_at<?', (long,))
+        for number in [r[0] for r in db.execute('SELECT DISTINCT phone FROM unknown_contacts WHERE created_at<?', (short,))]:
+            if number not in likely:
+                db.execute('DELETE FROM unknown_contacts WHERE phone=? AND created_at<?', (number, short))
 
 
 def communications_for(customer_id, limit=300):
@@ -251,9 +401,13 @@ def unknown_list():
     with connect() as db:
         for r in db.execute('SELECT DISTINCT u.phone,p.customer_id FROM unknown_contacts u JOIN phones p ON p.phone=u.phone').fetchall():
             claim_unknown(r[0], r[1])
+        likely = _likely_numbers(db)
         rows = db.execute(
-            'SELECT phone,COUNT(*) n,MAX(at) last,GROUP_CONCAT(DISTINCT channel) channels FROM unknown_contacts GROUP BY phone ORDER BY last DESC').fetchall()
-        return [dict(r) for r in rows]
+            'SELECT phone,COUNT(*) n,MAX(at) last,GROUP_CONCAT(DISTINCT channel) channels,MAX(COALESCE(saved_contact,0)) saved '
+            'FROM unknown_contacts GROUP BY phone ORDER BY last DESC').fetchall()
+        out = [{**dict(r), 'likely': likely.get(r['phone'], [])} for r in rows]
+        out.sort(key=lambda x: not x['likely'])  # stable: newest first within each group
+        return out
 
 
 def dismiss_unknown(number, exclude=False):
@@ -273,7 +427,7 @@ def claim_unknown(number, customer_id):
         rows = db.execute('SELECT * FROM unknown_contacts WHERE phone=?', (number,)).fetchall()
         for r in rows:
             db.execute('INSERT OR IGNORE INTO communications VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-                       (uid(), r['device_id'], r['source_id'], customer_id, r['channel'], r['direction'], r['phone'], r['at'], None, None, now()))
+                       (uid(), r['device_id'], r['source_id'], customer_id, r['channel'], r['direction'], r['phone'], r['at'], r['duration'], None, now()))
         db.execute('DELETE FROM unknown_contacts WHERE phone=?', (number,))
     return len(rows)
 
@@ -369,6 +523,18 @@ def make_handler(store_lock, on_change=None):
                     if on_change and result['saved']:
                         on_change()
                     return self.send(200, result)
+                if path == '/m/diagnostics':
+                    folders = body.get('recording_folders')
+                    if not isinstance(folders, list) or len(folders) > 40:
+                        raise ValueError('진단 정보 형식을 확인하세요.')
+                    clean = [{'folder': str(x.get('folder', ''))[:200], 'count': int(x.get('count', 0)), 'newest': int(x.get('newest', 0))}
+                             for x in folders if isinstance(x, dict)]
+                    with connect() as db:
+                        db.execute('INSERT OR REPLACE INTO settings VALUES (?,?)',
+                                   ('mobile_recording_scan', json.dumps({'at': now(), 'folders': clean}, ensure_ascii=False)))
+                    return self.send(200, {'ok': True})
+                if path == '/m/contact-hints':
+                    return self.send(200, store_hints(body.get('items')))
                 if path == '/m/notes':
                     return self.send(200, add_note(body.get('customer_id'), body.get('text'), store_lock))
                 return self.send(404, {'error': '없는 요청입니다.'})

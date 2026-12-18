@@ -18,6 +18,9 @@ class Prefs(context: Context) {
     var historySince: Long get() = p.getLong("history_since", 0); set(v) = p.edit().putLong("history_since", v).apply()
     var lastSync: Long get() = p.getLong("last_sync", 0); set(v) = p.edit().putLong("last_sync", v).apply()
     var lastError: String? get() = p.getString("last_error", null); set(v) = p.edit().putString("last_error", v).apply()
+    var metaVersion: Int get() = p.getInt("meta_version", 0); set(v) = p.edit().putInt("meta_version", v).apply()
+    var hintsHash: Int get() = p.getInt("hints_hash", 0); set(v) = p.edit().putInt("hints_hash", v).apply()
+    var scanDay: Long get() = p.getLong("scan_day", 0); set(v) = p.edit().putLong("scan_day", v).apply()
     var notifiedCall: Long get() = p.getLong("notified_call", 0); set(v) = p.edit().putLong("notified_call", v).apply()
 
     val paired: Boolean get() = token != null && host != null
