@@ -4,7 +4,7 @@ from pathlib import Path
 from .database import ROOT,DATA,connect,initialize,settings
 from .sync import apply,snapshot,DomainError,now,get,uid
 from .storage import LOCK,backup,restore,xlsx
-from . import google
+from . import google, mobile
 from .auth import authorize
 GOOGLE_WAKE=threading.Event()
 MAX_UPLOAD=25*1024*1024
@@ -48,6 +48,12 @@ class Handler(BaseHTTPRequestHandler):
      result=snapshot();result['settings'].pop('google_config',None)
      with connect() as db:result['files']=[dict(r) for r in db.execute('SELECT * FROM files')]
     return self.send(200,result)
+   if path=='/api/mobile/status':
+    with connect() as db:enabled=bool(settings(db).get('mobile_enabled'))
+    return self.send(200,{'enabled':enabled,'running':mobile.running(),'port':mobile.PORT,'addresses':mobile.lan_addresses(),'devices':mobile.devices(),'fingerprint':mobile.certificate_fingerprint(),'unknown':mobile.unknown_list()})
+   if path=='/api/mobile/communications':
+    cid=(q.get('customer_id') or [''])[0]
+    return self.send(200,{'items':mobile.communications_for(cid)})
    if path=='/api/google/status':return self.send(200,google.status())
    if path=='/api/google/start':return self.send(200,{'url':google.start()})
    if path=='/api/google/callback':
@@ -121,6 +127,22 @@ class Handler(BaseHTTPRequestHandler):
       if k=='auto_backup' and not isinstance(v,bool):raise ValueError('자동백업 설정을 확인하세요.')
       db.execute('INSERT OR REPLACE INTO settings VALUES (?,?)',(k,json.dumps(v,ensure_ascii=False)))
     return self.send(200,{'ok':True})
+   if path=='/api/mobile/enable':
+    on=body.get('enabled') is True
+    with LOCK,connect() as db:db.execute('INSERT OR REPLACE INTO settings VALUES (?,?)',('mobile_enabled',json.dumps(on)))
+    if on:mobile.start(LOCK)
+    else:mobile.stop()
+    return self.send(200,{'ok':True,'running':mobile.running()})
+   if path=='/api/mobile/pairing':
+    with LOCK,connect() as db:db.execute('INSERT OR REPLACE INTO settings VALUES (?,?)',('mobile_enabled',json.dumps(True)))
+    mobile.start(LOCK)
+    return self.send(200,{**mobile.start_pairing(),'port':mobile.PORT,'addresses':mobile.lan_addresses(),'fingerprint':mobile.certificate_fingerprint()})
+   if path=='/api/mobile/revoke':mobile.revoke(str(body.get('device_id',''))[:40]);return self.send(200,{'ok':True})
+   if path=='/api/mobile/unknown/dismiss':mobile.dismiss_unknown(body.get('phone'),body.get('exclude') is True);return self.send(200,{'ok':True})
+   if path=='/api/mobile/unknown/claim':
+    with connect() as db:
+     if not db.execute("SELECT 1 FROM records WHERE id=? AND kind='customer'",(str(body.get('customer_id','')),)).fetchone():raise DomainError('고객을 찾을 수 없습니다.',404)
+    return self.send(200,{'moved':mobile.claim_unknown(body.get('phone'),body['customer_id'])})
    if path=='/api/backup':return self.send(200,{'path':str(backup())})
    if path=='/api/google/config':
     if not all(isinstance(body.get(k),str) and body[k].strip() for k in ['client_id','client_secret','redirect_uri']):raise ValueError('Google 연결 정보를 입력하세요.')
@@ -153,6 +175,8 @@ def main():
  from .sync import reconcile_contract_calendar
  reconcile_contract_calendar()
  with connect() as db:db.execute('INSERT OR IGNORE INTO settings VALUES (?,?)',('sync_generation',json.dumps('initial')))
+ with connect() as db:
+  if settings(db).get('mobile_enabled'):mobile.start(LOCK)
  bind=os.environ.get('BYD_HOST','127.0.0.1');port=int(os.environ.get('BYD_PORT','8765'))
  server=ThreadingHTTPServer((bind,port),Handler);stop=threading.Event()
  threading.Thread(target=maintenance,args=(stop,),daemon=True).start()

@@ -98,12 +98,20 @@ def main():
         google.flush=lambda *args,**kwargs:None
         google.pull_linked=lambda *args,**kwargs:None
     reconcile_contract_calendar()
+    from . import mobile
+    with connect() as db:
+        if settings(db).get('mobile_enabled'):
+            try:mobile.start(LOCK)
+            except Exception as error:print('폰 연결 시작 실패:',type(error).__name__,flush=True)
     stop=threading.Event()
     def maintenance():
         last_google=0;last_day=''
         while not stop.is_set():
             day=datetime.now(ZoneInfo('Asia/Seoul')).date().isoformat()
             with LOCK,connect() as db:cfg=settings(db)
+            if last_day!=day:
+                try:mobile.purge_unknown()
+                except Exception:pass
             if cfg.get('auto_backup',True) and last_day!=day:
                 try:
                     with LOCK:backup()

@@ -7,7 +7,7 @@ let offlineReady=false;
 const offlineStatus=()=>!window.isSecureContext?'오프라인 사용에는 HTTPS 주소가 필요합니다.':offlineReady?'오프라인 화면 준비 완료 · 이 기기에 저장한 자료를 사용할 수 있습니다.':'오프라인 화면 준비 전 · 서버에 연결한 상태로 잠시 기다린 후 확인하세요.';
 async function prepareOffline(){
  if(!('serviceWorker' in navigator)||!window.isSecureContext)return;
- try{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;const check=async()=>{const c=await caches.open('byd-shell-desktop-12');offlineReady=(await Promise.all(['/','/index.html','/styles.css','/app.js','/sync.js','/dashboard-utils.mjs','/statistics.mjs','/crm-vehicle-colors.mjs','/customer-overview.mjs','/manifest.webmanifest','/vehicles/dolphin.png','/vehicles/atto3.png','/vehicles/seal.png','/vehicles/sealion7.png','/vehicles/sealion6.png','/vehicle-default.svg','/icon.svg','/icon-192.png','/icon-512.png'].map(p=>c.match(p)))).every(Boolean)&&!!navigator.serviceWorker.controller;render();};navigator.serviceWorker.addEventListener('controllerchange',check);await check();}catch{toast('오프라인 화면 저장을 완료하지 못했습니다. 연결 상태와 저장공간을 확인하세요.');}
+ try{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;const check=async()=>{const c=await caches.open('byd-shell-desktop-13');offlineReady=(await Promise.all(['/','/index.html','/styles.css','/app.js','/sync.js','/dashboard-utils.mjs','/statistics.mjs','/crm-vehicle-colors.mjs','/customer-overview.mjs','/manifest.webmanifest','/vehicles/dolphin.png','/vehicles/atto3.png','/vehicles/seal.png','/vehicles/sealion7.png','/vehicles/sealion6.png','/vehicle-default.svg','/icon.svg','/icon-192.png','/icon-512.png'].map(p=>c.match(p)))).every(Boolean)&&!!navigator.serviceWorker.controller;render();};navigator.serviceWorker.addEventListener('controllerchange',check);await check();}catch{toast('오프라인 화면 저장을 완료하지 못했습니다. 연결 상태와 저장공간을 확인하세요.');}
 }
 const $=s=>document.querySelector(s), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const all=kind=>S.records.filter(r=>r.kind===kind&&(kind!=='consultation'||!r.deleted_at)), rec=id=>S.records.find(r=>r.id===id), customer=id=>rec(id), activeCustomer=id=>customer(id)&&!customer(id).deleted_at;
@@ -54,6 +54,7 @@ let calendarMonth=S.today().slice(0,7),calendarSelected=S.today();
 let consultationSort='고객상태순';
 let composingSearch=false;
 let search='',statusFilter='전체',modelFilter='',sourceFilter='',settingTab='기본 설정',dirtyPage=false,googleState=null;
+let mobileState=null,mobileCode=null,mobileError='';const commCache={};
 const navs=[['dashboard','대시보드','M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z'],['customers','고객관리','M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M17 4a4 4 0 0 1 0 8 M22 21v-2a4 4 0 0 0-3-4'],['consultations','상담관리','M21 11a8 8 0 0 1-8 8H5l-4 3 2-6a8 8 0 0 1 0-10 9 9 0 0 1 18 5 M7 9h9 M7 13h6'],['contracts','계약관리','M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7 M9 16h7'],['deliveries','출고관리','M3 12l2-7h14l2 7v7H3z M3 12h18 M6 16h2 M16 16h2 M5 19v2 M19 19v2'],['statistics','통계','M4 20h16 M6 17V11 M12 17V4 M18 17V8'],['settings','설정','M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1z']];
 function route(){const [page='dashboard',id]=location.hash.slice(1).split('?')[0].split('/');if(page==='management')return {page:'customers'};return {page:navs.some(n=>n[0]===page)?page:'dashboard',id}}
 let googleFetchError=false;
@@ -98,7 +99,7 @@ function render(force=false){
  const {page,id}=route(),title=page==='consultations'?'상담':navs.find(n=>n[0]===page)[1];
  const content=page==='dashboard'?dashboard():page==='customers'?(id?customerDetail(id):customerList()):page==='consultations'?(id&&rec(id)?.customer_id?customerDetail(rec(id).customer_id):consultationList()):page==='contracts'?(id?contractDetail(id):contractList()):page==='deliveries'?(id?deliveryDetail(id):deliveryList()):page==='statistics'?statisticsView():settingsPage();
  $('#app').innerHTML=`<div class="layout ${sidebarCollapsed?'sidebar-collapsed':''}"><aside id="main-sidebar" class="sidebar ${mobileMenuOpen?'open':''}"><a href="#dashboard" class="brand" aria-label="BYD CRM 대시보드"><span class="brand-full">BYD CRM<small>MY SALES WORKSPACE</small></span><span class="brand-compact" aria-hidden="true">BYD</span></a><button type="button" class="sidebar-mobile-close" data-action="menu" aria-label="메인메뉴 닫기">×</button><nav class="nav" aria-label="주요 메뉴">${navs.filter(n=>n[0]!=='consultations').map(([key,label,path])=>`<a href="#${key}" title="${label}" aria-label="${label}" class="${key===page?'active':''}" ${key===page?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><span class="sidebar-label">${label}</span></a>`).join('')}</nav><div class="side-foot">나의 고객, 하나의 기록<br>MacBook에 저장됩니다.</div></aside><div class="content"><header class="topbar"><button type="button" class="main-menu-toggle" data-action="menu" aria-controls="main-sidebar" aria-expanded="true" aria-label="메인메뉴 접기">☰</button><b>${title}</b><div class="sync" data-google-state="${googleIndicator().state}"><span class="dot"></span><button type="button" class="google-status-label" data-action="google-status" id="sync-label" aria-live="polite">${syncLabel()}</button>${btn('↻','sync','','muted-button')}</div>${fullscreenIcon()}</header><main class="main">${S.conflict?`<div class="notice">${esc(S.conflict.error)} ${btn('내용 확인','conflict','','text-button')}</div>`:''}${!S.online&&(S.queue.length||S.attachments.length)?`<div class="notice">이 기기에 ${S.queue.length+S.attachments.length}건을 보관 중입니다. 서버에 다시 연결되면 자동으로 전송합니다.</div>`:''}${S.syncError?`<div class="notice" role="status">${esc(S.syncError)}</div>`:''}${content}</main></div></div>`;
- sizeScheduleScroll();paintMainMenu();
+ sizeScheduleScroll();paintMainMenu();paintComms();
 }
 function heading(title,sub='',actions=''){return `<div class="heading"><div><h1>${title}</h1>${sub?`<p>${sub}</p>`:''}</div><div class="actions">${actions}</div></div>`}
 let statisticsMode='이번 달',statisticsStart='',statisticsEnd='',statisticsMonth='',statisticsCache;
@@ -454,8 +455,9 @@ function settingsPage(){
  const trash=all('customer').filter(c=>c.deleted_at);
  content=`<h2>백업과 데이터</h2><form id="backup-settings" class="form"><label class="check"><input type="checkbox" name="auto_backup" ${S.settings.auto_backup!==false?'checked':''}>MacBook 실행 중 하루 한 번 자동백업</label>${field('백업 위치','backup_path',S.settings.backup_path||'','','required')}<p class="small muted">최근 백업: ${date(S.settings.last_backup)}. 백업에는 고객정보·첨부파일·Google 연결정보가 포함됩니다.</p><div class="actions"><button type="submit">백업 설정 저장</button>${btn('지금 백업','backup','','primary')}<a href="/api/export" download>Excel 내보내기</a></div></form><div class="form-section"><h3>백업 복원</h3><p class="small muted">복원 전에 현재 데이터도 자동백업합니다. 저장 대기 중인 입력을 먼저 저장하세요.</p><label>BYD CRM 백업 파일<input type="file" id="restore-file" accept=".zip"></label>${btn('선택한 백업으로 복원','restore','','danger')}</div><div class="form-section"><h3>휴지통 · ${trash.length}명</h3><p class="small muted">고객과 연결 기록을 함께 보관합니다. 30일이 지나야 영구삭제할 수 있습니다.</p>${table(['고객명','휴대폰','삭제일',''],trash.map(c=>`<tr><td>${esc(c.name)}</td><td>${formatPhone(c.phone)}</td><td>${date(c.deleted_at)}</td><td><div class="actions">${btn('복구','restore-customer',c.id)}${Date.now()-Date.parse(c.deleted_at)>=30*86400000?btn('영구삭제','purge',c.id,'danger'):''}</div></td></tr>`))}</div>`;
  }
+ if(settingTab==='휴대폰 연결')content=mobileSettings();
  if(settingTab==='시스템 관리')content=`<h2>시스템 상태</h2><dl class="detail-fields"><div><dt>서버 상태</dt><dd>${S.online?'연결됨':'연결 안 됨'}</dd></div><div><dt>동기화 상태</dt><dd>${syncLabel()}</dd></div><div><dt>데이터 상태</dt><dd>${all('customer').filter(c=>!c.deleted_at).length}명 · ${S.records.length}개 기록</dd></div></dl><p class="small muted">${offlineStatus()}</p><div class="actions">${btn('다시 동기화','sync','','primary')}${btn('대기 입력 내보내기','export-pending')}${btn('서버 내용 확인','conflict')}</div><div class="form-section"><h3>대기 입력 가져오기</h3><label>기기에서 내보낸 파일<input type="file" id="pending-file" accept=".json"></label>${btn('대기 입력 가져오기','import-pending')}</div><details class="form-section"><summary>기기 데이터 다시 연결</summary><p class="small muted">서버 백업 복원 뒤에 사용합니다. 대기 입력이나 첨부파일이 있으면 초기화가 차단됩니다. 서버 복원으로 동기화가 막힌 경우 대기 입력을 내보내 보관하고 복원 데이터와의 충돌을 먼저 해결하세요.</p>${btn('이 기기 데이터 초기화','reset-local','','danger')}</details>`;
- return heading('설정')+`<div class="settings-nav">${['기본 설정','Google 연동','항목 관리','데이터 관리','시스템 관리'].map(t=>btn(t,'setting-tab',t,t===settingTab?'active':'')).join('')}</div><section class="card">${content}<div id="page-error" class="error"></div></section>`;
+ return heading('설정')+`<div class="settings-nav">${['기본 설정','Google 연동','휴대폰 연결','항목 관리','데이터 관리','시스템 관리'].map(t=>btn(t,'setting-tab',t,t===settingTab?'active':'')).join('')}</div><section class="card">${content}<div id="page-error" class="error"></div></section>`;
 }
 let modalSubmit;
 let checkSaveTimer;
@@ -830,7 +832,8 @@ async function action(name,id){
   if(bridge)bridge.postMessage(id);
   return;
  }
- if(name==='setting-tab'){settingTab=id;dirtyPage=false;render(true);if(id==='Google 연동')await loadGoogle();return}
+ if(name==='setting-tab'){settingTab=id;dirtyPage=false;render(true);if(id==='Google 연동')await loadGoogle();if(id==='휴대폰 연결')await loadMobile();return}
+ if(name.startsWith('mobile-'))return mobileAction(name,id);
  if(name==='convert'){if(dirtyPage)throw new Error('입력 중인 상담·구매정보를 먼저 저장한 뒤 계약 처리해 주세요.');const p=rec(id);return confirm('계약 처리',`${esc(customer(p.customer_id).name)} 고객의 ${esc(p.model||'구매 건')}을 계약관리로 이동합니다. 상담 기록은 유지됩니다.`,async()=>{const contractId=S.id();await S.submit('contract.create',{id:contractId,case_id:id},p.version);go('contracts/'+contractId)},'계약 처리')}
  if(name==='delivery-file-menu'){const f=[...S.fileList,...S.attachments].find(x=>x.id===id);return modal('첨부파일',`<p>${esc(f?.name||'')}</p>${btn('파일 삭제','delete-case-file',id,'danger')}`,()=>close(),'닫기');}
  if(name==='delivery-customer-edit')return customerForm(id);
@@ -982,3 +985,45 @@ try{await S.init();render();void loadGoogle();setInterval(()=>{if(!document.hidd
 $('#modal').addEventListener('cancel',e=>{e.preventDefault();close();});
 
 
+
+// 휴대폰 연결 (CRM 링크 앱)
+const commLabel={call:{in:'수신 통화',out:'발신 통화',missed:'부재중',rejected:'거절'},sms:{in:'받은 문자',out:'보낸 문자'},mms:{in:'받은 MMS',out:'보낸 MMS'}};
+const duration=s=>s==null?'':s<60?`${s}초`:`${Math.floor(s/60)}분 ${s%60}초`;
+const koreaTime=v=>{try{return new Date(v).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}catch{return String(v||'')}};
+async function loadMobile(){
+ try{const r=await fetch('/api/mobile/status');if(!r.ok)throw new Error();mobileState=await r.json();mobileError='';}
+ catch{mobileError='휴대폰 연결 상태를 불러오지 못했습니다.';}
+ if(route().page==='settings'&&settingTab==='휴대폰 연결')render(true);
+}
+function mobileSettings(){
+ if(mobileError)return `<h2>휴대폰 연결</h2><p class="error">${esc(mobileError)}</p>`;
+ if(!mobileState)return '<h2>휴대폰 연결</h2><p class="muted">불러오는 중…</p>';
+ const m=mobileState,addr=(m.addresses||[]).map(a=>`${a}:${m.port}`);
+ const code=mobileCode?`<div class="notice"><p>폰의 CRM 링크 앱에서 아래 내용을 입력하세요. 10분 동안 유효합니다.</p><dl class="detail-fields"><div><dt>연결 코드</dt><dd><b class="pair-code">${esc(mobileCode.code)}</b></dd></div><div><dt>맥 주소</dt><dd>${esc(addr.join(', ')||'와이파이 연결을 확인하세요')}</dd></div><div><dt>보안 확인값</dt><dd>${esc(String(mobileCode.fingerprint||'').slice(0,8).toUpperCase())}</dd></div></dl></div>`:'';
+ const devices=(m.devices||[]).map(d=>`<tr><td>${esc(d.name)}</td><td>${date(d.created_at)}</td><td>${d.last_seen?esc(koreaTime(d.last_seen)):'—'}</td><td>${btn('연결 해제','mobile-revoke',d.id,'danger text-button')}</td></tr>`);
+ const unknown=(m.unknown||[]).map(u=>`<tr><td>${formatPhone(u.phone)}</td><td>${esc(koreaTime(u.last))}</td><td>${u.n}건 · ${esc(String(u.channels||'').replace('call','통화').replace('sms','문자').replace('mms','MMS'))}</td><td class="actions">${btn('고객 등록','mobile-unknown-register',u.phone,'text-button')}${btn('무시','mobile-unknown-dismiss',u.phone,'text-button')}${btn('계속 제외','mobile-unknown-exclude',u.phone,'text-button')}</td></tr>`);
+ return `<h2>휴대폰 연결</h2><p>폰의 <b>CRM 링크</b> 앱이 같은 와이파이에서 고객과의 통화·문자 기록을 이 CRM에 올립니다. 고객 번호와의 기록만 저장하고, 다른 번호는 번호와 시간만 7일 보관합니다.</p>
+<dl class="detail-fields"><div><dt>폰 연결</dt><dd>${m.running?'켜짐':'꺼짐'}</dd></div><div><dt>맥 주소</dt><dd>${esc(addr.join(', ')||'—')}</dd></div></dl>
+<div class="actions">${btn(m.devices?.length?'새 폰 연결 코드 받기':'연결 코드 받기','mobile-pair','','primary')}${m.running?btn('폰 연결 끄기','mobile-disable','','text-button'):btn('폰 연결 켜기','mobile-enable','','text-button')}</div>${code}
+<p class="small muted">처음 켤 때 macOS가 '들어오는 연결 허용' 창을 띄우면 '허용'을 누르세요.</p>
+<h3>연결된 폰</h3>${table(['기기','연결일','마지막 동기화',''],devices)}
+<h3>미등록 번호함</h3><p class="small muted">고객이 아닌 번호와의 연락입니다. 7일이 지나면 자동으로 지워집니다. '고객 등록' 후에는 그동안의 통화·문자 기록이 고객에게 옮겨집니다.</p>${table(['번호','마지막 연락','내역',''],unknown)}`;
+}
+async function mobileAction(name,id){
+ const api=S.api;
+ if(name==='mobile-pair'){mobileCode=await api('/api/mobile/pairing');await loadMobile();setTimeout(()=>{mobileCode=null;if(settingTab==='휴대폰 연결')render(true)},600000);return}
+ if(name==='mobile-enable'||name==='mobile-disable'){await api('/api/mobile/enable',{enabled:name==='mobile-enable'});mobileCode=null;return loadMobile()}
+ if(name==='mobile-revoke')return confirm('폰 연결 해제','이 폰은 더 이상 기록을 올릴 수 없고, 다음 동기화 때 폰의 고객 정보 사본이 지워집니다.',async()=>{await api('/api/mobile/revoke',{device_id:id});await loadMobile()},'연결 해제');
+ if(name==='mobile-unknown-dismiss'||name==='mobile-unknown-exclude'){await api('/api/mobile/unknown/dismiss',{phone:id,exclude:name==='mobile-unknown-exclude'});toast(name==='mobile-unknown-exclude'?'이 번호는 앞으로 기록하지 않습니다.':'목록에서 지웠습니다.');return loadMobile()}
+ if(name==='mobile-unknown-register'){customerForm();const f=$('#modal-form');if(f?.elements.phone)f.elements.phone.value=formatPhone(id);return}
+}
+function paintComms(){
+ const page=$('.customer-profile-page');if(!page)return;
+ const {page:p,id}=route(),cid=p==='customers'?id:rec(id)?.customer_id;if(!cid)return;
+ let box=page.querySelector('.comm-panel');
+ if(!box){box=document.createElement('section');box.className='card comm-panel';box.setAttribute('aria-label','통화·문자 기록');page.appendChild(box);}
+ const draw=()=>{const items=commCache[cid];box.innerHTML=`<h2>통화·문자</h2>${!items?'<p class="muted">불러오는 중…</p>':!items.length?'<p class="muted">폰에서 올라온 통화·문자 기록이 없습니다. 설정 → 휴대폰 연결에서 폰을 연결하세요.</p>':`<ul class="comm-list">${items.map(x=>`<li class="comm-${esc(x.channel)} comm-${esc(x.direction)}"><span class="comm-when">${esc(koreaTime(x.at))}</span> <b>${esc(commLabel[x.channel]?.[x.direction]||x.channel)}</b>${x.channel==='call'&&x.duration?` · ${duration(x.duration)}`:''}${x.body?`<p class="comm-body">${esc(x.body)}</p>`:''}</li>`).join('')}</ul>`}`;};
+ draw();
+ if(box.dataset.loading===cid)return;box.dataset.loading=cid;
+ fetch('/api/mobile/communications?customer_id='+encodeURIComponent(cid)).then(r=>r.ok?r.json():{items:[]}).then(j=>{commCache[cid]=j.items||[];if(box.isConnected)draw();}).catch(()=>{commCache[cid]=commCache[cid]||[];if(box.isConnected)draw();});
+}

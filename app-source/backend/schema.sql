@@ -14,3 +14,7 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL, content_type TEXT NOT NULL, size INTEGER NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS google_tokens (id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS google_jobs (id TEXT PRIMARY KEY, data TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', remote_id TEXT, error TEXT);
+CREATE TABLE IF NOT EXISTS mobile_devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, last_seen TEXT, revoked_at TEXT);
+CREATE TABLE IF NOT EXISTS communications (id TEXT PRIMARY KEY, device_id TEXT NOT NULL, source_id TEXT NOT NULL, customer_id TEXT NOT NULL, channel TEXT NOT NULL, direction TEXT NOT NULL, phone TEXT NOT NULL, at TEXT NOT NULL, duration INTEGER, body TEXT, created_at TEXT NOT NULL, UNIQUE(device_id,source_id));
+CREATE INDEX IF NOT EXISTS idx_communications_customer ON communications(customer_id,at);
+CREATE TABLE IF NOT EXISTS unknown_contacts (id TEXT PRIMARY KEY, device_id TEXT NOT NULL, source_id TEXT NOT NULL, channel TEXT NOT NULL, direction TEXT NOT NULL, phone TEXT NOT NULL, at TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(device_id,source_id));
