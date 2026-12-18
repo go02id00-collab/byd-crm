@@ -1,0 +1,12 @@
+dist/
+*.sqlite*
+data/
+Data/
+Backups/
+__pycache__/
+.DS_Store
+*.pyc
+.env
+*.pem
+*.key
+*.p12
