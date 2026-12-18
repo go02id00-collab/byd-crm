@@ -108,6 +108,7 @@ fun BulkSection(allowed: Boolean, onDone: (String) -> Unit) {
                     Text("미리보기 (${sample.name}):", fontSize = 13.sp, color = Color.DarkGray)
                     Text(text, modifier = Modifier.fillMaxWidth().padding(8.dp))
                     Text(if (b <= 90) "단문(SMS) ${b}/90바이트" else "장문(LMS) ${b}바이트", fontSize = 13.sp, color = Color.DarkGray)
+                    if (b > 90) Text("지금은 장문을 한 번에 여러 명에게 보낼 수 없습니다(통신사가 여러 조각으로 나눠 보냄). 90바이트 이하 단문으로 줄여 주세요. 장문 단체 발송은 준비 중입니다.", fontSize = 13.sp, color = Color(0xFFB42318))
                 }
                 TextButton(onClick = { showList = !showList }) { Text(if (showList) "명단 접기" else "명단 보기 · 빼기") }
                 if (showList) {
@@ -130,7 +131,7 @@ fun BulkSection(allowed: Boolean, onDone: (String) -> Unit) {
             if (sending) {
                 OutlinedButton(onClick = { job?.cancel() }, modifier = Modifier.fillMaxWidth()) { Text("멈추기") }
             } else {
-                Button(enabled = allowed && chosen.isNotEmpty() && template.isNotBlank(), onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) {
+                Button(enabled = allowed && chosen.isNotEmpty() && template.isNotBlank() && chosen.none { TextSender.bytes(personalize(template, it)) > 90 }, onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("${chosen.size}명에게 보내기")
                 }
             }

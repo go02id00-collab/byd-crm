@@ -24,6 +24,15 @@ object TextSender {
     /** Bytes as Korean carriers count them: 90 bytes per SMS, longer becomes LMS. */
     fun bytes(text: String): Int { var n = 0; for (c in text) n += if (c.code < 128) 1 else 2; return n }
 
+    /** Korean carriers deliver long texts as LMS only through the messaging app; the API would split them into pieces. */
+    fun needsMessagesApp(text: String) = bytes(text) > 90
+
+    fun openInMessages(ctx: Context, number: String, text: String) {
+        val i = Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:$number"))
+            .putExtra("sms_body", text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(i)
+    }
+
     suspend fun send(ctx: Context, number: String, text: String): String? {
         val sms = ctx.getSystemService(SmsManager::class.java) ?: return "이 폰에서 문자를 보낼 수 없습니다."
         val parts = sms.divideMessage(text)
