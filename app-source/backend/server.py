@@ -4,7 +4,7 @@ from pathlib import Path
 from .database import ROOT,DATA,connect,initialize,settings
 from .sync import apply,snapshot,DomainError,now,get,uid
 from .storage import LOCK,backup,restore,xlsx
-from . import google, mobile
+from . import google, mobile, recordings
 from .auth import authorize
 GOOGLE_WAKE=threading.Event()
 MAX_UPLOAD=25*1024*1024
@@ -54,6 +54,7 @@ class Handler(BaseHTTPRequestHandler):
    if path=='/api/mobile/communications':
     cid=(q.get('customer_id') or [''])[0]
     return self.send(200,{'items':mobile.communications_for(cid)})
+   if path=='/api/summary/status':return self.send(200,recordings.status())
    if path=='/api/google/status':return self.send(200,google.status())
    if path=='/api/google/start':return self.send(200,{'url':google.start()})
    if path=='/api/google/callback':
@@ -148,6 +149,20 @@ class Handler(BaseHTTPRequestHandler):
     with connect() as db:
      if not db.execute("SELECT 1 FROM records WHERE id=? AND kind='customer'",(str(body.get('customer_id','')),)).fetchone():raise DomainError('고객을 찾을 수 없습니다.',404)
     return self.send(200,{'moved':mobile.claim_unknown(body.get('phone'),body['customer_id'])})
+   if path=='/api/summary/key':return self.send(200,recordings.save_key(body.get('key')))
+   if path=='/api/summary/key/delete':return self.send(200,recordings.delete_key())
+   if path=='/api/summary/settings':
+    with LOCK,connect() as db:
+     if 'enabled' in body:db.execute('INSERT OR REPLACE INTO settings VALUES (?,?)',('summary_enabled',json.dumps(body['enabled'] is True)))
+     if 'days' in body:
+      if body['days'] not in (7,30,90,365):raise ValueError('기간을 확인하세요.')
+      db.execute('INSERT OR REPLACE INTO settings VALUES (?,?)',('summary_days',json.dumps(body['days'])))
+    recordings._wake.set();return self.send(200,recordings.status())
+   if path=='/api/summary/retry':
+    with connect() as db:
+     db.execute("UPDATE call_summaries SET status='queued',error=NULL WHERE status='failed' AND file IS NOT NULL")
+     db.execute("UPDATE call_summaries SET status='transcribed',error=NULL WHERE status='failed' AND file IS NULL AND transcript IS NOT NULL")
+    recordings.state['error']=None;recordings._wake.set();return self.send(200,recordings.status())
    if path=='/api/backup':return self.send(200,{'path':str(backup())})
    if path=='/api/google/config':
     if not all(isinstance(body.get(k),str) and body[k].strip() for k in ['client_id','client_secret','redirect_uri']):raise ValueError('Google 연결 정보를 입력하세요.')
@@ -182,6 +197,7 @@ def main():
  with connect() as db:db.execute('INSERT OR IGNORE INTO settings VALUES (?,?)',('sync_generation',json.dumps('initial')))
  with connect() as db:
   if settings(db).get('mobile_enabled'):mobile.start(LOCK)
+ recordings.start(LOCK)
  bind=os.environ.get('BYD_HOST','127.0.0.1');port=int(os.environ.get('BYD_PORT','8765'))
  server=ThreadingHTTPServer((bind,port),Handler);stop=threading.Event()
  threading.Thread(target=maintenance,args=(stop,),daemon=True).start()

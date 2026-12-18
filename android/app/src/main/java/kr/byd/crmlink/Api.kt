@@ -76,6 +76,21 @@ class Api(private val host: String, private val port: Int, private val pin: Stri
         } finally { c.disconnect() }
     }
 
+    /** Streams a file body (call recordings) without loading it into memory. */
+    fun upload(path: String, headers: Map<String, String>, length: Long, input: java.io.InputStream): JSONObject {
+        val c = connection(path, 10000)
+        try {
+            c.requestMethod = "POST"
+            c.doOutput = true
+            c.readTimeout = 120000
+            c.setFixedLengthStreamingMode(length)
+            c.setRequestProperty("Content-Type", "application/octet-stream")
+            for ((k, v) in headers) c.setRequestProperty(k, v)
+            c.outputStream.use { out -> input.use { it.copyTo(out, 64 * 1024) } }
+            return read(c)
+        } finally { c.disconnect() }
+    }
+
     companion object {
         fun sha256(bytes: ByteArray): String =
             MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

@@ -374,6 +374,8 @@ def _likely_numbers(db):
 
 
 def ensure_columns():
+    from . import recordings
+    recordings.ensure_schema()
     with connect() as db:
         have = {r[1] for r in db.execute('PRAGMA table_info(unknown_contacts)')}
         for col, kind in (('duration', 'INTEGER'), ('saved_contact', 'INTEGER')):
@@ -396,7 +398,9 @@ def purge_unknown():
 def communications_for(customer_id, limit=300):
     with connect() as db:
         return [dict(r) for r in db.execute(
-            'SELECT id,channel,direction,phone,at,duration,body FROM communications WHERE customer_id=? ORDER BY at DESC LIMIT ?',
+            'SELECT c.id,c.channel,c.direction,c.phone,c.at,c.duration,c.body,s.status summary_status,s.summary,s.next_action '
+            'FROM communications c LEFT JOIN call_summaries s ON s.device_id=c.device_id AND s.source_id=c.source_id '
+            'WHERE c.customer_id=? ORDER BY c.at DESC LIMIT ?',
             (customer_id, limit))]
 
 
@@ -409,7 +413,9 @@ def unknown_list():
         rows = db.execute(
             'SELECT phone,COUNT(*) n,MAX(at) last,GROUP_CONCAT(DISTINCT channel) channels,MAX(COALESCE(saved_contact,0)) saved '
             'FROM unknown_contacts GROUP BY phone HAVING MAX(COALESCE(saved_contact,0))=0 ORDER BY last DESC').fetchall()
-        out = [{**dict(r), 'likely': likely.get(r['phone'], [])} for r in rows]
+        from . import recordings
+        summaries = recordings.for_phones([r['phone'] for r in rows if r['phone'] in likely])
+        out = [{**dict(r), 'likely': likely.get(r['phone'], []), 'summary': summaries.get(r['phone'])} for r in rows]
         out.sort(key=lambda x: not x['likely'])  # stable: newest first within each group
         return out
 
@@ -433,6 +439,9 @@ def claim_unknown(number, customer_id):
             db.execute('INSERT OR IGNORE INTO communications VALUES (?,?,?,?,?,?,?,?,?,?,?)',
                        (uid(), r['device_id'], r['source_id'], customer_id, r['channel'], r['direction'], r['phone'], r['at'], r['duration'], None, now()))
         db.execute('DELETE FROM unknown_contacts WHERE phone=?', (number,))
+    from . import recordings
+    recordings.ensure_schema()
+    recordings.claim(number, customer_id)
     return len(rows)
 
 
@@ -505,6 +514,9 @@ def make_handler(store_lock, on_change=None):
                     return self.send(401, {'error': '연결되지 않은 기기입니다.'})
                 if path == '/m/contacts':
                     return self.send(200, {'contacts': contacts(), 'excluded': self.excluded()})
+                if path == '/m/recordings/wanted':
+                    from . import recordings
+                    return self.send(200, recordings.wanted(d['id']))
                 return self.send(404, {'error': '없는 요청입니다.'})
             except Exception as e:
                 self.handle_error(e)
@@ -516,6 +528,14 @@ def make_handler(store_lock, on_change=None):
         def do_POST(self):
             try:
                 path = urlsplit(self.path).path
+                if path == '/m/recordings/upload':
+                    d = self.device()
+                    if not d:
+                        return self.send(401, {'error': '연결되지 않은 기기입니다.'})
+                    from . import recordings
+                    size = int(self.headers.get('Content-Length', '0'))
+                    return self.send(200, recordings.receive(d['id'], self.headers.get('X-Source-Id'), self.headers.get('X-Audio-Ext'),
+                                                             size, self.rfile))
                 body = self.body()
                 if path == '/m/pair':
                     return self.send(200, pair(body.get('code'), body.get('device_name')))
@@ -537,6 +557,9 @@ def make_handler(store_lock, on_change=None):
                         db.execute('INSERT OR REPLACE INTO settings VALUES (?,?)',
                                    ('mobile_recording_scan', json.dumps({'at': now(), 'folders': clean}, ensure_ascii=False)))
                     return self.send(200, {'ok': True})
+                if path == '/m/recordings/missing':
+                    from . import recordings
+                    return self.send(200, recordings.missing(d['id'], body.get('source_ids')))
                 if path == '/m/contact-hints':
                     return self.send(200, store_hints(body.get('items')))
                 if path == '/m/notes':

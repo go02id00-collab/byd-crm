@@ -104,6 +104,8 @@ def main():
         if settings(db).get('mobile_enabled'):
             try:mobile.start(LOCK)
             except Exception as error:print('폰 연결 시작 실패:',type(error).__name__,flush=True)
+    from . import recordings
+    recordings.start(LOCK)
     stop=threading.Event()
     def maintenance():
         last_google=0;last_day=''

@@ -7,7 +7,7 @@ let offlineReady=false;
 const offlineStatus=()=>!window.isSecureContext?'오프라인 사용에는 HTTPS 주소가 필요합니다.':offlineReady?'오프라인 화면 준비 완료 · 이 기기에 저장한 자료를 사용할 수 있습니다.':'오프라인 화면 준비 전 · 서버에 연결한 상태로 잠시 기다린 후 확인하세요.';
 async function prepareOffline(){
  if(!('serviceWorker' in navigator)||!window.isSecureContext)return;
- try{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;const check=async()=>{const c=await caches.open('byd-shell-desktop-16');offlineReady=(await Promise.all(['/','/index.html','/styles.css','/app.js','/sync.js','/dashboard-utils.mjs','/statistics.mjs','/crm-vehicle-colors.mjs','/customer-overview.mjs','/manifest.webmanifest','/vehicles/dolphin.png','/vehicles/atto3.png','/vehicles/seal.png','/vehicles/sealion7.png','/vehicles/sealion6.png','/vehicle-default.svg','/icon.svg','/icon-192.png','/icon-512.png'].map(p=>c.match(p)))).every(Boolean)&&!!navigator.serviceWorker.controller;render();};navigator.serviceWorker.addEventListener('controllerchange',check);await check();}catch{toast('오프라인 화면 저장을 완료하지 못했습니다. 연결 상태와 저장공간을 확인하세요.');}
+ try{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;const check=async()=>{const c=await caches.open('byd-shell-desktop-17');offlineReady=(await Promise.all(['/','/index.html','/styles.css','/app.js','/sync.js','/dashboard-utils.mjs','/statistics.mjs','/crm-vehicle-colors.mjs','/customer-overview.mjs','/manifest.webmanifest','/vehicles/dolphin.png','/vehicles/atto3.png','/vehicles/seal.png','/vehicles/sealion7.png','/vehicles/sealion6.png','/vehicle-default.svg','/icon.svg','/icon-192.png','/icon-512.png'].map(p=>c.match(p)))).every(Boolean)&&!!navigator.serviceWorker.controller;render();};navigator.serviceWorker.addEventListener('controllerchange',check);await check();}catch{toast('오프라인 화면 저장을 완료하지 못했습니다. 연결 상태와 저장공간을 확인하세요.');}
 }
 const $=s=>document.querySelector(s), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const all=kind=>S.records.filter(r=>r.kind===kind&&(kind!=='consultation'||!r.deleted_at)), rec=id=>S.records.find(r=>r.id===id), customer=id=>rec(id), activeCustomer=id=>customer(id)&&!customer(id).deleted_at;
@@ -993,10 +993,27 @@ $('#modal').addEventListener('cancel',e=>{e.preventDefault();close();});
 const commLabel={call:{in:'수신 통화',out:'발신 통화',missed:'부재중',rejected:'거절'},sms:{in:'받은 문자',out:'보낸 문자'},mms:{in:'받은 MMS',out:'보낸 MMS'}};
 const duration=s=>s==null?'':s<60?`${s}초`:`${Math.floor(s/60)}분 ${s%60}초`;
 const koreaTime=v=>{try{return new Date(v).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}catch{return String(v||'')}};
+let summaryState=null,summaryTimer=null;
 async function loadMobile(){
  try{const r=await fetch('/api/mobile/status');if(!r.ok)throw new Error();mobileState=await r.json();mobileError='';}
  catch{mobileError='휴대폰 연결 상태를 불러오지 못했습니다.';}
- if(route().page==='settings'&&settingTab==='휴대폰 연결')render(true);
+ try{const r=await fetch('/api/summary/status');if(r.ok)summaryState=await r.json();}catch{}
+ const onPage=route().page==='settings'&&settingTab==='휴대폰 연결';
+ if(onPage)render(true);
+ clearTimeout(summaryTimer);
+ const c=summaryState?.counts||{};
+ if(onPage&&summaryState&&(summaryState.model==='downloading'||summaryState.model==='verifying'||summaryState.busy||c.queued||c.transcribing||c.summarizing))summaryTimer=setTimeout(loadMobile,5000);
+}
+function summarySettings(){
+ const s=summaryState;if(!s)return '';
+ const c=s.counts||{},waiting=(c.queued||0)+(c.transcribing||0)+(c.transcribed||0)+(c.summarizing||0);
+ const model=s.model==='ready'?'준비됨':s.model==='downloading'?`받는 중 ${s.progress}%`:s.model==='verifying'?'확인 중':'첫 녹음이 오면 자동으로 받습니다(약 570MB)';
+ const key=s.has_key?`<p>Claude API 키: <b>저장됨</b> <small class="muted">${esc(s.hint)}</small> ${btn('키 지우기','mobile-summary-key-delete','','danger text-button')}</p>`:`<form class="summary-key" onsubmit="return false"><label>Claude API 키<input id="summary-key" type="password" autocomplete="off" placeholder="sk-ant-…" maxlength="300"></label>${btn('저장','mobile-summary-key-save','','primary')}</form><p class="small muted">키는 이 맥에만 저장되고(데이터 폴더 밖, 백업에 포함되지 않음) 화면에 다시 보이지 않습니다.</p>`;
+ const days=[7,30,90].map(d=>btn(`${d}일`,'mobile-summary-days',String(d),s.days===d?'primary':'text-button')).join('');
+ return `<h3>통화 요약</h3><p class="small muted">고객·가족·지인, 상담 가능성 높은 번호와의 통화 녹음만 폰에서 받아요. 녹음은 이 맥 안에서 글자로 바꾼 뒤 바로 지우고, 이름과 번호를 가린 글만 Claude에 보내 3~5줄로 요약해요. 요약은 고객 타임라인과 통화·문자 기록에 붙어요. 친구·가족 등 사적인 통화는 폰 밖으로 나가지 않아요.</p>
+${key}
+<dl class="detail-fields"><div><dt>통화 요약</dt><dd>${s.enabled?'켜짐':'꺼짐'} ${btn(s.enabled?'끄기':'켜기','mobile-summary-toggle','','text-button')}</dd></div><div><dt>음성 변환 모델</dt><dd>${esc(model)}</dd></div><div><dt>요약 대상 기간</dt><dd><span class="actions">${days}</span></dd></div><div><dt>진행</dt><dd>완료 ${c.done||0}건${waiting?` · 처리 중 ${waiting}건`:''}${c.failed?` · 실패 ${c.failed}건 ${btn('다시 시도','mobile-summary-retry','','text-button')}`:''}${c.no_speech?` · 음성 없음 ${c.no_speech}건`:''}</dd></div></dl>
+${s.error?`<p class="error">${esc(s.error)}</p>`:''}${s.stt_ready?'':'<p class="error">이 CRM에는 음성 변환 프로그램이 없습니다. 최신 버전으로 설치하세요.</p>'}`;
 }
 function mobileSettings(){
  if(mobileError)return `<h2>휴대폰 연결</h2><p class="error">${esc(mobileError)}</p>`;
@@ -1006,12 +1023,13 @@ function mobileSettings(){
  const devices=(m.devices||[]).map(d=>`<tr><td>${esc(d.name)}</td><td>${date(d.created_at)}</td><td>${d.last_seen?esc(koreaTime(d.last_seen)):'—'}</td><td>${btn('연결 해제','mobile-revoke',d.id,'danger text-button')}</td></tr>`);
  const allUnknown=m.unknown||[],likelyCount=allUnknown.filter(u=>u.likely?.length).length,shown=[...allUnknown.filter(u=>u.likely?.length),...allUnknown.filter(u=>!u.likely?.length).slice(0,mobileShowAll?100000:50)];
  const suggestions=(m.suggestions||[]).map((s,i)=>`<tr><td><b>${esc(s.contact_name)}</b><br><small class="muted">${formatPhone(s.phone)}</small></td><td>${s.records?s.records+'건':'기록 없음'}</td><td class="actions">${s.candidates.map((c,j)=>btn(`${esc(c.customer_name)} 고객${c.relation?' · '+esc(c.relation):''}${c.person?' '+esc(c.person):''}로 연결`,'mobile-hint-link',i+':'+j,'primary')).join('')}${btn('아님','mobile-hint-dismiss',s.phone,'text-button')}</td></tr>`);
- const unknown=shown.map(u=>`<tr class="${u.likely?.length?'likely-consult':''}"><td>${formatPhone(u.phone)}${u.likely?.length?`<br><span class="badge 상담가능">상담 가능성 높음</span> <small class="muted">${esc(u.likely.join(' · '))}</small>`:''}</td><td>${esc(koreaTime(u.last))}</td><td>${u.n}건 · ${esc(String(u.channels||'').replace('call','통화').replace('sms','문자').replace('mms','MMS'))}</td><td class="actions">${btn('고객 등록','mobile-unknown-register',u.phone,'text-button')}${btn('무시','mobile-unknown-dismiss',u.phone,'text-button')}${btn('계속 제외','mobile-unknown-exclude',u.phone,'text-button')}</td></tr>`);
+ const unknown=shown.map(u=>`<tr class="${u.likely?.length?'likely-consult':''}"><td>${formatPhone(u.phone)}${u.likely?.length?`<br><span class="badge 상담가능">상담 가능성 높음</span> <small class="muted">${esc(u.likely.join(' · '))}</small>`:''}${u.summary?`<div class="comm-summary"><small><b>통화 요약${u.summary.interest?' · '+esc(u.summary.interest):''}</b></small>${esc(u.summary.summary).split('\n').map(l=>`<p>${l}</p>`).join('')}</div>`:''}</td><td>${esc(koreaTime(u.last))}</td><td>${u.n}건 · ${esc(String(u.channels||'').replace('call','통화').replace('sms','문자').replace('mms','MMS'))}</td><td class="actions">${btn('고객 등록','mobile-unknown-register',u.phone,'text-button')}${btn('무시','mobile-unknown-dismiss',u.phone,'text-button')}${btn('계속 제외','mobile-unknown-exclude',u.phone,'text-button')}</td></tr>`);
  return `<h2>휴대폰 연결</h2><p>폰의 <b>CRM 링크</b> 앱이 같은 와이파이에서 고객과의 통화·문자 기록을 이 CRM에 올립니다. 고객 번호와의 기록만 저장하고, 다른 번호는 번호와 시간만 7일(상담 가능성 높은 번호는 60일) 보관합니다.</p>
 <dl class="detail-fields"><div><dt>폰 연결</dt><dd>${m.running?'켜짐':'꺼짐'}</dd></div><div><dt>맥 주소</dt><dd>${esc(addr.join(', ')||'—')}</dd></div></dl>
 <div class="actions">${btn(m.devices?.length?'새 폰 연결 코드 받기':'연결 코드 받기','mobile-pair','','primary')}${m.running?btn('폰 연결 끄기','mobile-disable','','text-button'):btn('폰 연결 켜기','mobile-enable','','text-button')}</div>${code}
 <p class="small muted">처음 켤 때 macOS가 '들어오는 연결 허용' 창을 띄우면 '허용'을 누르세요.</p>
 <h3>연결된 폰</h3>${table(['기기','연결일','마지막 동기화',''],devices)}
+${summarySettings()}
 <h3>고객 가족·지인 추천 ${suggestions.length?`<span class="badge">${suggestions.length}</span>`:''}</h3><p class="small muted">폰 연락처 이름에 고객 이름이 들어간 번호입니다(예: 김민지고객남편(김희건)). 맞으면 연결을 누르세요. 그 번호의 통화·문자가 그 고객 기록에 쌓입니다.</p>${suggestions.length?table(['폰 연락처','기록','연결할 고객'],suggestions):'<p class="muted">추천할 번호가 없습니다.</p>'}
 <h3>미등록 번호함</h3><p class="small muted">폰 연락처에 저장되지 않은 번호만 모았습니다(친구·가족 등 저장된 번호는 기록하지 않습니다). 이 중 1분 넘게 통화했거나, 두 번 이상 통화했거나, 문자를 주고받은 번호는 '상담 가능성 높음'으로 맨 위에 두고 60일 보관합니다. 나머지는 7일 뒤 지워집니다. '고객 등록' 후에는 그동안의 기록이 고객에게 옮겨집니다.</p><p><b>상담 가능성 높음 ${likelyCount}개</b> · 전체 ${allUnknown.length}개</p>${table(['번호','마지막 연락','내역',''],unknown)}${allUnknown.length>shown.length?btn(`나머지 ${allUnknown.length-shown.length}개 더 보기`,'mobile-unknown-more','','text-button'):''}`;
 }
@@ -1022,9 +1040,19 @@ async function mobileAction(name,id){
  if(name==='mobile-revoke')return confirm('폰 연결 해제','이 폰은 더 이상 기록을 올릴 수 없고, 다음 동기화 때 폰의 고객 정보 사본이 지워집니다.',async()=>{await api('/api/mobile/revoke',{device_id:id});await loadMobile()},'연결 해제');
  if(name==='mobile-unknown-dismiss'||name==='mobile-unknown-exclude'){await api('/api/mobile/unknown/dismiss',{phone:id,exclude:name==='mobile-unknown-exclude'});toast(name==='mobile-unknown-exclude'?'이 번호는 앞으로 기록하지 않습니다.':'목록에서 지웠습니다.');return loadMobile()}
  if(name==='mobile-unknown-more'){mobileShowAll=true;return render(true)}
+ if(name==='mobile-summary-key-save'){const v=$('#summary-key')?.value||'';if(!v.trim())return toast('키를 붙여넣으세요.');await api('/api/summary/key',{key:v.trim()});toast('키를 저장했습니다. 다음 동기화부터 통화 요약을 시작합니다.');return loadMobile()}
+ if(name==='mobile-summary-key-delete')return confirm('API 키 지우기','키를 지우면 통화 요약이 멈춥니다. 이미 만든 요약은 그대로 남습니다.',async()=>{await api('/api/summary/key/delete',{});await loadMobile()},'지우기');
+ if(name==='mobile-summary-toggle'){await api('/api/summary/settings',{enabled:!summaryState?.enabled});return loadMobile()}
+ if(name==='mobile-summary-days'){await api('/api/summary/settings',{days:Number(id)});toast(`최근 ${id}일 통화까지 요약합니다.`);return loadMobile()}
+ if(name==='mobile-summary-retry'){await api('/api/summary/retry',{});return loadMobile()}
  if(name==='mobile-hint-dismiss'){await api('/api/mobile/suggestion/dismiss',{phone:id});toast('추천에서 뺐습니다.');return loadMobile()}
  if(name==='mobile-hint-link'){const [i,j]=id.split(':').map(Number),s=mobileState.suggestions[i],c=s.candidates[j];const r=await api('/api/mobile/suggestion/link',{phone:s.phone,customer_id:c.customer_id,name:c.person||`${c.customer_name} 고객 ${c.relation}`.trim(),relation:c.relation});await S.sync?.();toast(`${c.customer_name} 고객에게 연결했습니다.${r.moved?` 기록 ${r.moved}건을 옮겼습니다.`:''}`);return loadMobile()}
  if(name==='mobile-unknown-register'){customerForm();const f=$('#modal-form');if(f?.elements.phone)f.elements.phone.value=formatPhone(id);return}
+}
+function commSummary(x){
+ if(x.summary_status==='done'&&x.summary)return `<div class="comm-summary"><small><b>통화 요약</b></small>${String(x.summary).split('\n').map(l=>`<p>${esc(l)}</p>`).join('')}${x.next_action?`<p class="comm-next">→ ${esc(x.next_action)}</p>`:''}</div>`;
+ if(['queued','transcribing','transcribed','summarizing'].includes(x.summary_status))return '<div class="comm-summary muted"><small>통화 요약 만드는 중…</small></div>';
+ return '';
 }
 function paintComms(){
  const page=$('.customer-profile-page');if(!page)return;
@@ -1036,7 +1064,7 @@ function paintComms(){
  let box=page.querySelector('.comm-panel');
  if(!box){box=document.createElement('section');box.className='card comm-panel';box.setAttribute('aria-label','통화·문자 기록');page.appendChild(box);}
  const who=otherNumbers(owner);
- const draw=()=>{const items=commCache[cid];box.innerHTML=`<h2>통화·문자</h2>${!items?'<p class="muted">불러오는 중…</p>':!items.length?'<p class="muted">폰에서 올라온 통화·문자 기록이 없습니다. 설정 → 휴대폰 연결에서 폰을 연결하세요.</p>':`<ul class="comm-list">${items.map(x=>`<li class="comm-${esc(x.channel)} comm-${esc(x.direction)}"><span class="comm-when">${esc(koreaTime(x.at))}</span> <b>${esc(commLabel[x.channel]?.[x.direction]||x.channel)}</b>${who[x.phone]?` · <span class="comm-who">${esc(who[x.phone])}</span>`:''}${x.channel==='call'&&x.duration?` · ${duration(x.duration)}`:''}${x.body?`<p class="comm-body">${esc(x.body)}</p>`:''}</li>`).join('')}</ul>`}`;};
+ const draw=()=>{const items=commCache[cid];box.innerHTML=`<h2>통화·문자</h2>${!items?'<p class="muted">불러오는 중…</p>':!items.length?'<p class="muted">폰에서 올라온 통화·문자 기록이 없습니다. 설정 → 휴대폰 연결에서 폰을 연결하세요.</p>':`<ul class="comm-list">${items.map(x=>`<li class="comm-${esc(x.channel)} comm-${esc(x.direction)}"><span class="comm-when">${esc(koreaTime(x.at))}</span> <b>${esc(commLabel[x.channel]?.[x.direction]||x.channel)}</b>${who[x.phone]?` · <span class="comm-who">${esc(who[x.phone])}</span>`:''}${x.channel==='call'&&x.duration?` · ${duration(x.duration)}`:''}${x.body?`<p class="comm-body">${esc(x.body)}</p>`:''}${commSummary(x)}</li>`).join('')}</ul>`}`;};
  draw();
  if(box.dataset.loading===cid)return;box.dataset.loading=cid;
  fetch('/api/mobile/communications?customer_id='+encodeURIComponent(cid)).then(r=>r.ok?r.json():{items:[]}).then(j=>{commCache[cid]=j.items||[];if(box.isConnected)draw();}).catch(()=>{commCache[cid]=commCache[cid]||[];if(box.isConnected)draw();});

@@ -119,6 +119,7 @@ object Sync {
                     prefs.smsCursor = batch.smsCursor
                     if (!moved) break
                 }
+                try { Recordings.run(ctx, api) } catch (e: ApiException) { if (e.code == 401) throw e } catch (e: java.io.IOException) { }
                 prefs.lastSync = System.currentTimeMillis()
                 prefs.lastError = null
                 "완료"
